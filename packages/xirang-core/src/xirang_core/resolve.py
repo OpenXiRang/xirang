@@ -11,6 +11,7 @@ import pathlib
 
 from .manifest import Bad, Pkg, where
 from .model import Candidate, Instance, Resolved, Value
+from .when import match_when
 
 
 class Cascade:
@@ -90,7 +91,7 @@ def _apply_constraints(pkg: Pkg, knobs, vals):
         if vals[k].winner.layer != "bsv-default":
             continue
         for c in spec.get("when_default") or []:
-            if all(vals[a].value == b for a, b in c["when"].items() if a in vals):
+            if match_when(c["when"], vals, missing_ok=True):
                 vals[k].value = c["value"]
                 vals[k].forced_by = f"模板默认：{c['when']}"
                 break
@@ -105,8 +106,7 @@ def _apply_constraints(pkg: Pkg, knobs, vals):
         if vals[knob].winner.layer in ("instance", "cli"):
             raise Bad(f"{knob}={vals[knob].value} 被守卫排除了：{why}")
         keep = [v for g in pkg.guards()
-                if all(vals[a].value == b for a, b in g["when"].items()
-                       if a in vals)
+                if match_when(g["when"], vals, missing_ok=True)
                 for v in g["narrow"].get(knob, [])]
         vals[knob].value = keep[0]
         vals[knob].forced_by = f"guard: {why}"
@@ -114,7 +114,7 @@ def _apply_constraints(pkg: Pkg, knobs, vals):
         raise Bad("守卫求解不收敛，检查 guards 的 when 与 narrow 是否互相成环")
     for c in pkg.ip.get("constraints", []) or []:
         when, then = c.get("when", {}), c.get("then", {})
-        if all(vals[k].value == v for k, v in when.items() if k in vals):
+        if match_when(when, vals, missing_ok=True):
             for k, v in then.items():
                 if k in vals and vals[k].value != v:
                     raise Bad(c.get("msg") or

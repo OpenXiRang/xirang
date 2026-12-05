@@ -15,7 +15,7 @@ from xirang_area.price import closure
 from xirang_back import asic as back
 from xirang_back import ecc, tools
 from xirang_back.tools import ToolError
-from xirang_core import diag
+from xirang_core import diag, ext
 from xirang_core.manifest import GEN_HW, GEN_SW, Bad, Pkg
 from xirang_core.model import Resolved
 from xirang_gen import foreign, frame
@@ -100,9 +100,9 @@ def _toolchain() -> dict:
     return {k: v for k, v in got.items() if v}
 
 
-def gate(pkg: Pkg, rep: dict) -> list[tuple[str, str, bool]]:
+def gate(pkg: Pkg, rep: dict, *, ws=None) -> list[tuple[str, str, bool]]:
     """ecc 的结果过诊断闸门。返回 [(检查号, 说明, 挡不挡)]。"""
-    layers = [("包 ip.yaml", pkg.ip.get("diagnostics") or {})]
+    layers = diag.collect_layers(pkg, ws=ws)
     hits = []
     soft = {x["step"] for x in rep.get("lec") or []}
     if not rep.get("ok"):
@@ -129,7 +129,7 @@ def gate(pkg: Pkg, rep: dict) -> list[tuple[str, str, bool]]:
 
 def run(pkg: Pkg, res: Resolved, pkgs: dict[str, Pkg], out: pathlib.Path,
         mhz: float | None = None, flow: str | None = None, go: bool = True,
-        extra=()) -> dict:
+        extra=(), ws=None, hooks_enabled: bool = True) -> dict:
     """`res` 是交付的那个包解出来的：清单写了 `asic.core` 就是它，否则是 `pkg` 自己。"""
     spec = pkg.asic()
     if spec is None:
@@ -146,6 +146,14 @@ def run(pkg: Pkg, res: Resolved, pkgs: dict[str, Pkg], out: pathlib.Path,
     work = out / "core"
     work.mkdir(parents=True)
     (out / MARK).write_text("ran asic\n", encoding="utf-8")
+
+    def _run_task(h: ext.HookSpec, c: ext.HookCtx):
+        return tasks.run(c.pkg, h.task, None, out / "hooks" / h.name, pkgs=pkgs)
+
+    ext.REGISTRY.emit(
+        "before_asic",
+        ext.HookCtx(event="before_asic", pkg=pkg, res=res, pkgs=pkgs, out=out),
+        enabled=hooks_enabled, task_runner=_run_task, ws=ws)
 
     cp = pkgs[res.top]
     if cp.is_assembly:
@@ -214,7 +222,12 @@ def run(pkg: Pkg, res: Resolved, pkgs: dict[str, Pkg], out: pathlib.Path,
         if spec["signoff"]:
             rep["signoff"] = spec["signoff"]
         doc["ecc"] = rep
-        doc["gate"] = [{"code": c, "what": w, "blocks": b} for c, w, b in gate(pkg, rep)]
+        doc["gate"] = [{"code": c, "what": w, "blocks": b} for c, w, b in gate(pkg, rep, ws=ws)]
     (out / "report.json").write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n",
                                      encoding="utf-8")
+    ext.REGISTRY.emit(
+        "after_asic",
+        ext.HookCtx(event="after_asic", pkg=pkg, res=res, pkgs=pkgs, out=out,
+                    extra={"report": doc}),
+        enabled=hooks_enabled, task_runner=_run_task, ws=ws)
     return doc

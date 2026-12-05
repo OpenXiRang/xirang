@@ -9,11 +9,13 @@ from dataclasses import dataclass
 
 import yaml
 
+from xirang_core import diag
 from xirang_core.lock import resolve_deps, verify_lock
 from xirang_core.manifest import Bad, Loc, Pkg, load, where
 
 NAME = "workspace.yaml"
-TOP_KEYS = {"xirang-workspace", "members", "defaults", "__path__"}
+TOP_KEYS = {"xirang-workspace", "members", "defaults", "diagnostics",
+            "plugins", "hooks", "patch", "__path__"}
 VERSION = 1
 
 
@@ -23,6 +25,10 @@ class Workspace:
     members: list[str]
     defaults: dict[str, object]      # 键写成 <包名>.<旋钮>
     doc: Loc
+    diagnostics: dict
+    plugins: list
+    hooks_map: dict
+    patch: dict
 
     @property
     def path(self) -> str:
@@ -38,6 +44,11 @@ class Workspace:
         """这个包在工作区那一层拿到的取值。"""
         return {k.partition(".")[2]: v for k, v in self.defaults.items()
                 if k.partition(".")[0] == pkg}
+
+    def hooks(self, event: str | None = None):
+        if event is None:
+            return dict(self.hooks_map)
+        return list(self.hooks_map.get(event) or [])
 
 
 def read(root: pathlib.Path) -> Workspace:
@@ -55,7 +66,33 @@ def read(root: pathlib.Path) -> Workspace:
         if "." not in k:
             raise Bad(f"{root / NAME}: defaults 的键要写成 <包名>.<旋钮>，"
                       f"收到 {k!r}——不带包名就不知道该压给谁")
-    return Workspace(root=root, members=members, defaults=dict(defaults), doc=doc)
+    over = doc.get("diagnostics") or {}
+    if not isinstance(over, dict):
+        raise Bad(f"{root / NAME}: diagnostics 应是映射")
+    for key in diag.SUGAR:
+        if key in over and not isinstance(over[key], list):
+            raise Bad(f"{root / NAME}: diagnostics 的 {key} 是检查号列表")
+    for code, lv in diag.flatten(over).items():
+        if not diag.known(code):
+            raise Bad(f"{root / NAME}: diagnostics 里不认识的检查号 {code}")
+        if diag.level_of(lv) is None:
+            raise Bad(f"{root / NAME}: {code} 的级别 {lv} 不认识")
+    pls = doc.get("plugins") or []
+    if not isinstance(pls, list):
+        raise Bad(f"{root / NAME}: plugins 应是列表")
+    hks = doc.get("hooks") or {}
+    if not isinstance(hks, dict):
+        raise Bad(f"{root / NAME}: hooks 应是映射")
+    from xirang_core.ext import HOOK_EVENTS
+    for ev in hks:
+        if ev not in HOOK_EVENTS:
+            raise Bad(f"XR-PLUG-003 {root / NAME}: hooks 写了未知事件 {ev!r}")
+    patch = doc.get("patch") or {}
+    if not isinstance(patch, dict):
+        raise Bad(f"{root / NAME}: patch 应是映射")
+    return Workspace(root=root, members=members, defaults=dict(defaults), doc=doc,
+                     diagnostics=dict(over), plugins=list(pls), hooks_map=dict(hks),
+                     patch=dict(patch))
 
 
 def find(roots: list[pathlib.Path]) -> Workspace | None:

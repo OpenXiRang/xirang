@@ -94,6 +94,7 @@ TOP_KEYS = {*DIR_KEYS,
             "params", "features", "constraints", "area", "emit", "deps",
             "bus", "instances", "connect", "pipe", "test", "diagnostics",
             "targets", "tasks", "guards", "profiles", "chip", "dt", "asic",
+            "plugins", "hooks", "exports", "segments", "links", "patch",
             "__path__"}
 ASIC_KEYS = {"core", "top", "frame", "mhz", "flow", "util", "skip", "signoff", "clock", "pads", "tie", "unused"}
 # ecc 只许跳过这三步：两道等价比对与时序优化
@@ -330,6 +331,7 @@ class Pkg:
         self.foreign_emit()
         self._check_targets()
         self._check_upstream()
+        self._check_plugins_and_hooks()
         self.asic()
 
         # 检查号与级别写错了要当场报：写错一个号，那道门禁的覆盖就静默失效
@@ -926,3 +928,54 @@ class Pkg:
                 spec["when_default"] = [{"when": w, "value": d} for w, d in alt]
             out[name] = spec
         return out
+
+    def _check_plugins_and_hooks(self) -> None:
+        from xirang_core.ext import HOOK_EVENTS
+
+        pls = self.ip.get("plugins")
+        if pls is not None:
+            if not isinstance(pls, list):
+                raise Bad(f"{self.path}: plugins 应是列表")
+            for p in pls:
+                if isinstance(p, str):
+                    continue
+                if not isinstance(p, dict) or not p.get("use"):
+                    raise Bad(f"XR-PLUG-001 {self.path}: plugins 条目需写字符串或带 use 的映射")
+                if bad := set(p) - {"use", "when", "config"}:
+                    raise Bad(f"XR-PLUG-001 {self.path}: plugins 有不认识的键 {sorted(bad)}")
+
+        hks = self.ip.get("hooks")
+        if hks is None:
+            return
+        if not isinstance(hks, dict):
+            raise Bad(f"XR-PLUG-003 {self.path}: hooks 应是「事件名 -> 列表」的映射")
+        tasks = self.ip.get("tasks") or {}
+        for ev, items in hks.items():
+            if ev not in HOOK_EVENTS:
+                raise Bad(f"XR-PLUG-003 {self.path}: hooks 写了未知事件 {ev!r}，"
+                          f"合法事件：{', '.join(HOOK_EVENTS)}")
+            if not isinstance(items, list):
+                raise Bad(f"XR-PLUG-003 {self.path}: hooks.{ev} 应是列表")
+            for item in items:
+                if isinstance(item, str):
+                    if item not in tasks:
+                        raise Bad(f"XR-PLUG-003 {self.path}: hooks.{ev} 指向不存在的任务 {item!r}")
+                    continue
+                if not isinstance(item, dict):
+                    raise Bad(f"XR-PLUG-003 {self.path}: hooks.{ev} 的每一项需是任务名或映射")
+                if bad := set(item) - {"task", "plugin", "when", "priority", "desc"}:
+                    raise Bad(f"XR-PLUG-003 {self.path}: hooks.{ev} 有不认识的键 {sorted(bad)}")
+                if not item.get("task") and not item.get("plugin"):
+                    raise Bad(f"XR-PLUG-003 {self.path}: hooks.{ev} 需写 task 或 plugin")
+                if item.get("task") and item["task"] not in tasks:
+                    raise Bad(f"XR-PLUG-003 {self.path}: hooks.{ev} 指向不存在的任务 "
+                              f"{item['task']!r}")
+
+    def plugins(self) -> list:
+        return list(self.ip.get("plugins") or [])
+
+    def hooks(self, event: str | None = None):
+        hks = self.ip.get("hooks") or {}
+        if event is None:
+            return dict(hks)
+        return list(hks.get(event) or [])

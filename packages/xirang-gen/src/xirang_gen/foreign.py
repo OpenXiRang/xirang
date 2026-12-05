@@ -6,6 +6,7 @@ from xirang_back import sv
 from xirang_core import diag
 from xirang_core.manifest import PH, Bad, Pkg, _syntaxes
 from xirang_core.sources import Sources, expand
+from xirang_core.when import match_when
 
 VIEWS = ("rtl", "sim", "syn")
 # 命令行 `--flist` 给的，按包名追加在清单条目之后
@@ -68,7 +69,7 @@ def generate(pkg: Pkg, vals) -> list[tuple[str, int]]:
     out = []
     knobs = {k: getattr(v, "value", v) for k, v in (vals or {}).items()}
     for g in e.get("generate") or []:
-        if any(knobs.get(k) != v for k, v in (g.get("when") or {}).items()):
+        if not match_when(g.get("when"), knobs):
             continue
         src = pkg.root / g["from"]
         if not src.is_file():

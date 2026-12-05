@@ -7,6 +7,7 @@ import pathlib
 import re
 
 from xirang_core.manifest import Bad
+from xirang_core.when import match_when
 
 KINDS = ("path", "glob", "regex", "flist")
 EXTRA = {"path": set(), "glob": {"exclude"}, "regex": set(), "flist": {"env"}}
@@ -48,8 +49,7 @@ def expand(root: pathlib.Path, entries, knobs=None) -> Sources:
     out = Sources()
     for e in entries or []:
         k = kind(e)
-        if isinstance(e, dict) and knobs is not None and any(
-                knobs.get(n) != v for n, v in (e.get("when") or {}).items()):
+        if isinstance(e, dict) and not match_when(e.get("when"), knobs):
             continue
         if k == "path":
             p = e if isinstance(e, str) else e["path"]

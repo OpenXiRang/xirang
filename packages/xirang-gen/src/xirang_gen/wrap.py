@@ -6,6 +6,7 @@
 
 手写的话是 **IP 数 × 总线数** 份样板，正是立项时要消灭的那个矩阵。
 """
+from xirang_core import ext
 from xirang_core.manifest import Bad, Pkg, slow_ctrl
 
 # 每种总线：BSV 包名、引脚接口、绑定器、以及实现它的那个仓（面积记在那里）。
@@ -14,6 +15,9 @@ BUSES = {
     "apb4": {"pkg": "Apb4", "pins": "Apb4SlavePins", "bind": "mkApb4Bind",
              "bindt": "mkApb4BindT", "manifest": "amba"},
 }
+for _bname, _binfo in BUSES.items():
+    ext.REGISTRY.register_bus(
+        ext.BusSpec(name=_bname, **_binfo), override=True)
 
 
 def _lit(v) -> str:

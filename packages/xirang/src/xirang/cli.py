@@ -14,7 +14,7 @@ import yaml
 
 from xirang_gen import foreign
 from xirang_back import tools, verilog
-from xirang_core import diag
+from xirang_core import diag, ext
 from xirang_core.manifest import GEN_HW, GEN_SW
 from xirang_area import check as area_check
 from xirang_area.price import ASM_BAND, annotate, closure, model_note, stale
@@ -22,7 +22,7 @@ from xirang_area.recal import init as do_init
 from xirang_area.recal import recal as do_recal
 from xirang_back.ecc import synth
 import xirang_out.export  # noqa: F401  让所有导出目标完成注册
-from xirang_out.target import TARGETS, Ctx, check, listing, pick
+from xirang_out.target import Ctx, check, listing, pick
 
 from xirang.new import cmd_new
 from xirang_out import kconf
@@ -30,7 +30,7 @@ from xirang_out import view
 from xirang_out.doc import from_doc, to_doc
 from xirang_ws import find
 from xirang_ws import manifest as wsman
-from xirang_flow import gate, matrix
+from xirang_flow import gate, matrix, plan, tasks
 from xirang_flow.leaf import build as build_leaf
 from xirang_flow.report import Mark
 from xirang_core.lock import (check_submodules, make_lock, resolve_deps,
@@ -46,6 +46,27 @@ from xirang_gen.wrap import flat_emit, wrap
 BOLD, DIM, OFF = "\033[1m", "\033[2m", "\033[0m"
 
 
+def _load_pkg_plugins(pkg: Pkg | None) -> None:
+    if pkg is None:
+        return
+    for entry in pkg.plugins():
+        spec = entry if isinstance(entry, str) else entry.get("use")
+        if spec:
+            ext.REGISTRY.load_plugin(spec, pkg.root)
+
+
+def _load_plugins(args, ws=None, pkg: Pkg | None = None) -> None:
+    ext.REGISTRY.load_entry_points()
+    if ws is not None:
+        for entry in getattr(ws, "plugins", ()) or ():
+            spec = entry if isinstance(entry, str) else entry.get("use")
+            if spec:
+                ext.REGISTRY.load_plugin(spec, ws.root)
+    _load_pkg_plugins(pkg)
+    for spec in getattr(args, "plugin", None) or ():
+        ext.REGISTRY.load_plugin(spec, pathlib.Path.cwd())
+
+
 def _resolve(args) -> tuple[Resolved, dict[str, Pkg]]:
     search = find.roots(args.path)
     cli = {}
@@ -55,6 +76,7 @@ def _resolve(args) -> tuple[Resolved, dict[str, Pkg]]:
     ws = wsman.find(search)
     res = resolve(args.top, search, cli=cli, ws=ws)
     pkgs = find.load_all(search)
+    _load_pkg_plugins(pkgs.get(res.top))
     annotate(res, pkgs, lenient=True)
     # 库包也要查。原来只查作为实例出现的包，于是 hwcore 与 amba 改了源码
     # 也没人报警——而它们是全库踩着的那一层，改一行影响每一个 IP。
@@ -71,7 +93,8 @@ def _resolve(args) -> tuple[Resolved, dict[str, Pkg]]:
 def cmd_config(args) -> int:
     res, pkgs = _resolve(args)
     if args.why:
-        return _why(res, pkgs, args.why)
+        ws = wsman.find(find.roots(args.path))
+        return _why(res, pkgs, args.why, ws=ws)
     top = pkgs.get(res.top)
     bus = "" if top is not None and top.foreign_emit() is not None else f"  bus={res.bus}"
     miss = sorted(set(res.unpriced))
@@ -91,10 +114,11 @@ def cmd_config(args) -> int:
     return 0
 
 
-def _why_check(res: Resolved, pkgs, code: str) -> int:
+def _why_check(res: Resolved, pkgs, code: str, *, ws=None) -> int:
     """一道检查此刻是哪一级，以及这一级从哪来。与旋钮取值同一个面板。"""
     c = diag.check(code)
-    layers = [("包 ip.yaml", (pkgs[res.top].ip.get("diagnostics") if res.top in pkgs else None))]
+    top_pkg = pkgs.get(res.top)
+    layers = diag.collect_layers(top_pkg, ws=ws)
     lv, why = diag.resolve(code, layers)
     print(f"{BOLD}{code}{OFF} = {BOLD}{lv.name}{OFF}"
           f"   {'挡住动作' if diag.blocks(lv) else '只报不挡'}")
@@ -102,22 +126,24 @@ def _why_check(res: Resolved, pkgs, code: str) -> int:
     print(f"  拦下什么：{c.what}")
     print()
     print("  层叠（低到高，越靠下越优先）：")
-    print(f"    {'✔ ' if why == '默认' else '  '}默认        {c.level.name}")
-    for src, over in layers:
-        got = diag.level_of(diag.flatten(over).get(code))
+    print(f"    {'✔ ' if why == '默认' else '  '}默认               {c.level.name}")
+    slots = [
+        ("工作区 workspace.yaml", getattr(ws, "diagnostics", None) if ws is not None else None),
+        ("包 ip.yaml", top_pkg.ip.get("diagnostics") if top_pkg is not None else None),
+    ]
+    for src, over in slots:
+        got = diag.level_of(diag.flatten(over).get(code)) if over else None
         mark = "✔ " if (got is not None and why == src) else "  "
-        print(f"    {mark}{src:<11} {got.name if got is not None else '—'}")
-    print()
-    print(f"  {DIM}工作区、装配与单条链接三层还没接上{OFF}")
+        print(f"    {mark}{src:<19} {got.name if got is not None else '—'}")
     return 0
 
 
-def _why(res: Resolved, pkgs, path: str) -> int:
+def _why(res: Resolved, pkgs, path: str, *, ws=None) -> int:
     """CSS 那种 computed 面板：一条属性的完整来历。"""
     if path.upper() in diag.CHECKS:
-        return _why_check(res, pkgs, path.upper())
+        return _why_check(res, pkgs, path.upper(), ws=ws)
     if path.startswith(diag.SLANG):
-        return _why_check(res, pkgs, path)
+        return _why_check(res, pkgs, path, ws=ws)
     hit = res.find(path)
     if not hit:
         print(f"没有 {path}——旋钮写 gpio0.numPins，检查号写 XR-AREA-003", file=sys.stderr)
@@ -202,6 +228,24 @@ def cmd_lint(args) -> int:
 
 def cmd_doctor(args) -> int:
     """外部工具在不在、哪个版本。价目表的口径钉的就是这些版本。"""
+    if getattr(args, "plugins", False):
+        reg = ext.REGISTRY
+        print(f"{BOLD}已加载插件{OFF}（{len(reg.plugins)} 个）")
+        for p in reg.plugins.values():
+            print(f"  {p.name:<18} {p.source}")
+        print()
+        pts = [
+            ("drivers", sorted(reg.drivers)),
+            ("buses", sorted(reg.buses)),
+            ("profiles", sorted(reg.profiles)),
+            ("exporters", sorted(reg.exporters)),
+            ("importers", sorted(reg.importers)),
+            ("backends", sorted(reg.backends)),
+            ("checks", sorted(reg.checks)),
+            ("hooks", [f"{ev}:{h.name}" for ev, hs in reg.hooks.items() for h in hs]),
+        ]
+        print(view.table(("扩展点", "已注册"), [(k, ", ".join(v) or "—") for k, v in pts]))
+        return 0
     rows = [(n, v, w) for n, v, w in tools.survey()]
     print(view.table(("工具", "版本", "拿它做什么"), rows))
     miss = [n for n, v, _ in rows if v == "缺"]
@@ -411,13 +455,22 @@ def cmd_export(args) -> int:
 
     if not args.top:
         raise Bad("XR-EXP-005 要导哪个包？给个名字，或者用 --list 看有哪些目标")
-    t = pick(args.format)
     res, pkgs = _resolve(args)
+    t = pick(args.format)
+    ws = wsman.find(find.roots(args.path))
+    hooks_enabled = not getattr(args, "no_hooks", False)
     ctx = Ctx(res=res, pkgs=pkgs,
               build=pathlib.Path(args.build or "build").resolve(),
               out=pathlib.Path(args.out) if args.out else None)
     check(t, ctx)
 
+    def _run_task(h: ext.HookSpec, c: ext.HookCtx):
+        return tasks.run(c.pkg, h.task, None, (c.out or pathlib.Path("build")) / "hooks" / h.name,
+                         pkgs=pkgs)
+
+    hctx = ext.HookCtx(event="before_export", pkg=pkgs.get(res.top), res=res,
+                       pkgs=pkgs, out=ctx.out, extra={"format": t.name})
+    ext.REGISTRY.emit("before_export", hctx, enabled=hooks_enabled, task_runner=_run_task, ws=ws)
     data = t.render(ctx)
     out = ctx.out or (pathlib.Path(f"{res.top}{t.ext}")
                       if isinstance(data, bytes) else None)
@@ -426,6 +479,11 @@ def cmd_export(args) -> int:
     else:
         out.write_bytes(data if isinstance(data, bytes) else data.encode())
         print(out)
+    ext.REGISTRY.emit(
+        "after_export",
+        ext.HookCtx(event="after_export", pkg=pkgs.get(res.top), res=res,
+                    pkgs=pkgs, out=out, extra={"format": t.name}),
+        enabled=hooks_enabled, task_runner=_run_task, ws=ws)
     return 0
 
 
@@ -460,6 +518,8 @@ def cmd_recal(args) -> int:
 
 def cmd_build(args) -> int:
     search = find.roots(args.path)
+    ws = wsman.find(search)
+    hooks_enabled = not getattr(args, "no_hooks", False)
     doc = kdot = None
     if args.config:
         txt = pathlib.Path(args.config).read_text(encoding="utf-8")
@@ -477,7 +537,24 @@ def cmd_build(args) -> int:
             raise Bad(f"{args.config} 既不是 xirang 导出的配置，也不像 .config")
     # 叶子那条路两条入口共用。分开写过一次，结果是同一份配置直接 build 出
     # `GpioBare.bsv`、按导出的配置 build 出 `GpioPkg.bsv`——V4 当场抓到。
-    idx = find.index(search)
+    idx = find.index(search, ws)
+    if args.top in idx:
+        _load_pkg_plugins(idx[args.top])
+    if getattr(args, "plan", False):
+        res, pkgs = _resolve(args)
+        out = pathlib.Path(args.out or "build").resolve()
+        p = plan.plan_build(
+            res, pkgs, out=out,
+            bare=getattr(args, "neutral", False),
+            synthesise=not args.no_synth,
+            ws=ws, hooks_enabled=hooks_enabled)
+        ext.REGISTRY.emit(
+            "on_plan",
+            ext.HookCtx(event="on_plan", pkg=pkgs.get(res.top), res=res,
+                        pkgs=pkgs, out=out, plan=p),
+            enabled=hooks_enabled, ws=ws)
+        print(plan.format_plan(p, as_json=getattr(args, "json", False)))
+        return 0
     if args.top in idx and not idx[args.top].is_assembly:
         if doc is not None:
             one = (doc.get("instances") or [{}])[0]
@@ -493,11 +570,25 @@ def cmd_build(args) -> int:
         for kv in args.set or []:
             k, _, v = kv.partition("=")
             over[k] = yaml.safe_load(v)
-        return _print_leaf(build_leaf(
+        out = pathlib.Path(args.out or "build").resolve()
+
+        def _leaf_task(h: ext.HookSpec, c: ext.HookCtx):
+            return tasks.run(c.pkg, h.task, None, out / "hooks" / h.name, pkgs=idx)
+
+        ext.REGISTRY.emit(
+            "before_build",
+            ext.HookCtx(event="before_build", pkg=idx[args.top], pkgs=idx, out=out),
+            enabled=hooks_enabled, task_runner=_leaf_task, ws=ws)
+        rc = _print_leaf(build_leaf(
             idx[args.top], idx,
-            out=pathlib.Path(args.out or "build").resolve(),
+            out=out,
             overrides=over, bare=getattr(args, "neutral", False),
             synthesise=not args.no_synth, extra_src=args.bsv_path or []))
+        ext.REGISTRY.emit(
+            "after_build",
+            ext.HookCtx(event="after_build", pkg=idx[args.top], pkgs=idx, out=out),
+            enabled=hooks_enabled, task_runner=_leaf_task, ws=ws)
+        return rc
     if doc is not None:
         res = from_doc(doc, find.load_all(search))
         pkgs = find.load_all(search)
@@ -527,6 +618,14 @@ def cmd_build(args) -> int:
     (out / GEN_HW).mkdir(parents=True, exist_ok=True)
     (out / "sw").mkdir(parents=True, exist_ok=True)
 
+    def _asm_task(h: ext.HookSpec, c: ext.HookCtx):
+        return tasks.run(c.pkg, h.task, None, out / "hooks" / h.name, pkgs=pkgs)
+
+    ext.REGISTRY.emit(
+        "before_gen",
+        ext.HookCtx(event="before_gen", pkg=pkgs.get(res.top), res=res, pkgs=pkgs, out=out),
+        enabled=hooks_enabled, task_runner=_asm_task, ws=ws)
+
     # 1 每个用到的包，从 regmap.yaml 生成寄存器组
     for name in sorted({i.of for _, i in res.walk()}):
         p = pkgs[name]
@@ -543,12 +642,21 @@ def cmd_build(args) -> int:
         json.dumps(to_doc(res), indent=2, ensure_ascii=False), encoding="utf-8")
     (out / "addr_map.md").write_text(addr_map(res), encoding="utf-8")
 
+    ext.REGISTRY.emit(
+        "after_gen",
+        ext.HookCtx(event="after_gen", pkg=pkgs.get(res.top), res=res, pkgs=pkgs, out=out),
+        enabled=hooks_enabled, task_runner=_asm_task, ws=ws)
+
     print(f"生成于 {out}")
     print(f"  顶层 mk{top_mod}   预测面积 {res.area_um2:,.2f} µm²")
 
     if args.no_synth:
         print("  (--no-synth，跳过综合)")
         return 0
+    ext.REGISTRY.emit(
+        "before_build",
+        ext.HookCtx(event="before_build", pkg=pkgs.get(res.top), res=res, pkgs=pkgs, out=out),
+        enabled=hooks_enabled, task_runner=_asm_task, ws=ws)
     # 每个用到的包各自的 hwsrc/ 都进 bsc 搜索路径
     src = [str(d) for n in sorted({i.of for _, i in res.walk()})
            for d in pkgs[n].dirs("hwsrc")]
@@ -558,6 +666,11 @@ def cmd_build(args) -> int:
                 src.append(str(d))
     got = synth(out, f"mk{top_mod}", res.top,
                 extra_src=src + (args.bsv_path or []), gen=GEN_HW)
+    ext.REGISTRY.emit(
+        "after_build",
+        ext.HookCtx(event="after_build", pkg=pkgs.get(res.top), res=res, pkgs=pkgs, out=out,
+                    extra={"area_um2": got}),
+        enabled=hooks_enabled, task_runner=_asm_task, ws=ws)
     if got is None:
         print("  综合未跑通", file=sys.stderr)
         return 1
@@ -585,11 +698,15 @@ def cmd_build(args) -> int:
 
 def cmd_test(args) -> int:
     """把一个包验一遍。库包跑行为测试，叶子与装配走矩阵。"""
-    index = find.index(find.roots(args.path))
+    search = find.roots(args.path)
+    ws = wsman.find(search)
+    index = find.index(search)
     if args.top not in index:
         raise Bad(f"找不到包 {args.top}")
     pkg = index[args.top]
+    _load_pkg_plugins(pkg)
     out = pathlib.Path(args.out or "test").resolve()
+    hooks_enabled = not getattr(args, "no_hooks", False)
 
     if pkg.is_library:
         rep = gate.library(pkg, index, out=out, clean=args.clean)
@@ -604,11 +721,13 @@ def cmd_test(args) -> int:
         return rep.rc
 
     if pkg.is_assembly:
-        rep = gate.assembly(pkg, index, find.roots(args.path),
-                            out=out, clean=args.clean, point=args.point)
+        rep = gate.assembly(pkg, index, search,
+                            out=out, clean=args.clean, point=args.point,
+                            ws=ws, hooks_enabled=hooks_enabled)
     else:
         rep = matrix.run(pkg, index, out=out, clean=args.clean,
-                         point=args.point, self_tb=not args.no_self)
+                         point=args.point, self_tb=not args.no_self,
+                         ws=ws, hooks_enabled=hooks_enabled)
     for q in rep.problems:
         print(f"  {BOLD}✘{OFF} {q}")
     if rep.problems:
@@ -674,6 +793,8 @@ def cmd_status(args) -> int:
 def cmd_asic(args) -> int:
     """流片交付：一个 .v、ecc 的结果、流片说明要的 report.json。"""
     from xirang_flow import asic
+    ws = wsman.find(find.roots(args.path))
+    hooks_enabled = not getattr(args, "no_hooks", False)
     res, pkgs = _resolve(args)
     pkg = pkgs[res.top]
     spec = pkg.asic()
@@ -683,7 +804,7 @@ def cmd_asic(args) -> int:
         res, pkgs = _resolve(args)
     out = pathlib.Path(args.out or pathlib.Path("build") / "asic" / pkg.name).resolve()
     doc = asic.run(pkg, res, pkgs, out, mhz=args.mhz, flow=args.flow, go=not args.no_run,
-                   extra=args.bsv_path or [])
+                   extra=args.bsv_path or [], ws=ws, hooks_enabled=hooks_enabled)
     print(f"{BOLD}{doc['top']}.v{OFF}  {out / (doc['top'] + '.v')}")
     print(f"  {doc['rtl']['modules']} 个模块 · {doc['frame']} · {doc['mhz']} MHz · {doc['flow']}")
     if p := doc.get("pads"):
@@ -713,6 +834,9 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog=pathlib.Path(sys.argv[0]).name or "xirang",
                                  description="XiRang / 息壤")
     ap.add_argument("-p", "--path", action="append", help="包搜索路径，可多次给")
+    ap.add_argument("--plugin", action="append", default=[],
+                    help="加载插件模块或 .py 文件，可多次给")
+    ap.add_argument("--no-hooks", action="store_true", help="禁用所有工作流 Hook")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     def common(p):
@@ -726,6 +850,7 @@ def main(argv=None) -> int:
     c.set_defaults(fn=cmd_config)
 
     doc = sub.add_parser("doctor", help="外部工具在不在、哪个版本")
+    doc.add_argument("--plugins", action="store_true", help="列出已加载插件与八类扩展点")
     doc.set_defaults(fn=cmd_doctor)
 
     ls = sub.add_parser("list", help="搜索路径上有哪些包")
@@ -779,7 +904,6 @@ def main(argv=None) -> int:
                    help="覆盖旋钮，如 -s numPins=8")
     e.add_argument("-o", "--out")
     e.add_argument("-f", "--format",
-                   choices=sorted(TARGETS),
                    help="导出目标。别人的格式一律是导出目标，不在执行路径上")
     e.add_argument("--build", help="tar 与 core 要读的生成物目录")
     e.add_argument("--list", action="store_true", help="只列导出目标")
@@ -835,6 +959,9 @@ def main(argv=None) -> int:
                    help="综合中立顶层（不含总线绑定器）——价目表量的就是这一层")
     b.add_argument("--locked", action="store_true",
                    help="要求锁文件与当前源码一致，不一致即失败")
+    b.add_argument("--plan", action="store_true",
+                   help="干跑：只打印构建步骤、输入与 Hook，不生成也不综合")
+    b.add_argument("--json", action="store_true", help="配合 --plan 输出 JSON")
     b.set_defaults(fn=cmd_build)
 
     args = ap.parse_args(argv)
@@ -846,6 +973,8 @@ def main(argv=None) -> int:
             [sys.executable, "-m", "xirang.cli"]
             + [x for r in find.roots(args.path) for x in ("-p", str(r))])
     try:
+        ws = wsman.find(find.roots(args.path))
+        _load_plugins(args, ws=ws)
         if fl := getattr(args, "flist", None):
             miss = [f for f in fl if not pathlib.Path(f).is_file()]
             if miss:

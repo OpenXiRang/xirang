@@ -13,6 +13,7 @@
 import dataclasses
 import re
 
+from xirang_core import ext
 from xirang_core.manifest import Bad
 
 
@@ -34,6 +35,12 @@ _AHB = (("haddr", "out", 32, None), ("hwrite", "out", 1, None), ("htrans", "out"
 PROFILES = {
     "ahb5": Profile("Ahb", "AhbMgrPins", "mkAhbMgr", _AHB),
 }
+for _pname, _pinfo in PROFILES.items():
+    ext.REGISTRY.register_profile(
+        ext.ProfileSpec(
+            name=_pname, pkg=_pinfo.pkg, pins=_pinfo.pins,
+            adapter=_pinfo.adapter, signals=_pinfo.signals, addr=_pinfo.addr),
+        override=True)
 
 RESERVED = {"module", "interface", "method", "rule", "begin", "end", "input", "output",
             "reg", "wire", "type", "case", "default", "if", "else", "return", "let"}

@@ -10,9 +10,11 @@ import subprocess
 import sys
 
 from xirang_back.sim import schedule, sim
+from xirang_core import ext
 from xirang_core.manifest import GEN_HW, GEN_SW, GEN_TEST, Bad, Pkg
 from xirang_core.matrix import points
 from xirang_core.resolve import resolve, resolve_pkg
+from xirang_core.when import match_when
 from xirang_gen.assemble import assemble
 from xirang_gen.regmap import generate as gen_regmap
 
@@ -28,7 +30,8 @@ def _fresh(out: pathlib.Path, clean: bool) -> None:
 
 
 def assembly(pkg: Pkg, index: dict[str, Pkg], roots: list[pathlib.Path], *,
-             out: pathlib.Path, clean: bool = False, point: str | None = None) -> Matrix:
+             out: pathlib.Path, clean: bool = False, point: str | None = None,
+             ws=None, hooks_enabled: bool = True) -> Matrix:
     """装配的矩阵：每一点生成到 Verilog 看 G 编号，再跑装配自己的测试台。
 
     默认那一点必须过：`plic` 的完成规则单独综合时调度干净，接进 SoC 就与总线
@@ -37,6 +40,14 @@ def assembly(pkg: Pkg, index: dict[str, Pkg], roots: list[pathlib.Path], *,
     """
     _fresh(out, clean)
     rep = Matrix(name=pkg.name)
+
+    def _run_task(h: ext.HookSpec, c: ext.HookCtx):
+        return tasks.run(c.pkg, h.task, None, (c.out or out) / "hooks" / h.name, pkgs=index)
+
+    ext.REGISTRY.emit(
+        "before_test",
+        ext.HookCtx(event="before_test", pkg=pkg, pkgs=index, out=out),
+        enabled=hooks_enabled, task_runner=_run_task, ws=ws)
     pts = points(pkg, index)
     if point:
         pts = [x for x in pts if x[0] == point]
@@ -90,6 +101,11 @@ def assembly(pkg: Pkg, index: dict[str, Pkg], roots: list[pathlib.Path], *,
         rep.rows.append(Row(lbl, Mark.bad if notes else Mark.ok,
                             "；".join(notes) if notes else
                             " · ".join(x for x in (ks, "跑了" + "、".join(did)) if x)))
+    ext.REGISTRY.emit(
+        "after_test",
+        ext.HookCtx(event="after_test", pkg=pkg, pkgs=index, out=out,
+                    extra={"failed": rep.failed, "ran": rep.ran}),
+        enabled=hooks_enabled, task_runner=_run_task, ws=ws)
     return rep
 
 
@@ -104,7 +120,7 @@ def _task_tests(pkg: Pkg, here: pathlib.Path, lbl: str, flat: dict,
         if not u.get("task"):
             bad.append(f"{u.get('name')}：装配的 test.upstream 只认任务形式")
             continue
-        if any(flat.get(k) != v for k, v in (u.get("when") or {}).items()):
+        if not match_when(u.get("when"), flat):
             continue
         did.append(u["name"])
         try:

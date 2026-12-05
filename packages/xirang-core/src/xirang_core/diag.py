@@ -33,6 +33,11 @@ def _c(code: str, level: Level, what: str) -> tuple[str, Check]:
 CHECKS: dict[str, Check] = dict([
     _c("XR-WIRE-001", Level.error, "引脚驱进来的值，模块里一次也没读"),
     _c("XR-WIRE-002", Level.error, "引脚没处置：连接、导出、接成常量、声明不用，四选一"),
+    _c("XR-WIRE-003", Level.error, "展平后顶层以下模块存在未驱动的悬空输入端口"),
+    _c("XR-PLUG-001", Level.error, "插件加载失败或缺少 register(registry) 入口"),
+    _c("XR-PLUG-002", Level.error, "扩展点注册冲突：同名实现已存在且未声明 override"),
+    _c("XR-PLUG-003", Level.error, "工作流 hook 指向不认识的生命周期事件或无效配置"),
+    _c("XR-PLUG-004", Level.error, "插件或 hook 试图改写已解出的只读配置"),
     _c("XR-REG-001", Level.error, "寄存器接口暴露的方法，实现里没有用到"),
     _c("XR-ADDR-001", Level.error, "某个合法配置下两个寄存器占同一个地址"),
     _c("XR-SCHED-001", Level.error, "生成 Verilog 时 bsc 报出的规则冲突"),
@@ -153,3 +158,26 @@ def slang_flags(layers) -> tuple[list[str], list[str]]:
 def blocks(lv: Level) -> bool:
     """只有 error 挡住动作。"""
     return lv >= Level.error
+
+
+def collect_layers(pkg=None, *, ws=None, assembly=None,
+                   link: tuple[str, dict] | None = None) -> list[tuple[str, dict]]:
+    """按低到高收集四层诊断覆盖：工作区 < 装配 < 包 < 链接。"""
+    layers: list[tuple[str, dict]] = []
+    if ws is not None:
+        ws_diag = getattr(ws, "diagnostics", None)
+        if ws_diag is None and hasattr(ws, "doc"):
+            ws_diag = ws.doc.get("diagnostics")
+        if ws_diag:
+            layers.append(("工作区 workspace.yaml", ws_diag))
+    if assembly is not None and (pkg is None or assembly.name != pkg.name):
+        asm_diag = assembly.ip.get("diagnostics") or {}
+        if asm_diag:
+            layers.append((f"装配 {assembly.name}", asm_diag))
+    if pkg is not None:
+        pkg_diag = pkg.ip.get("diagnostics") or {}
+        if pkg_diag:
+            layers.append(("包 ip.yaml", pkg_diag))
+    if link is not None and link[1]:
+        layers.append((f"链接 {link[0]}", link[1]))
+    return layers

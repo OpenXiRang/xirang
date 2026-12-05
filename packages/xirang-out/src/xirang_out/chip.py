@@ -4,6 +4,8 @@ SVD、设备树、C 头读的是同一张表，各自只管写成自己的格式
 """
 import dataclasses
 
+from xirang_core.when import match_when
+
 from .target import Ctx
 
 
@@ -18,14 +20,10 @@ class Dev:
     dt: dict
 
 
-def _when(cond: dict | None, knobs: dict) -> bool:
-    return all(knobs.get(k) == v for k, v in (cond or {}).items())
-
-
 def props(dt: dict, knobs: dict) -> list[tuple[str, object]]:
     """`dt.props` 里这一档成立的那些，按写的次序。"""
     return [(p["name"], p.get("value", True)) for p in dt.get("props") or []
-            if _when(p.get("when"), knobs)]
+            if match_when(p.get("when"), knobs)]
 
 
 def _size(pkg, dt: dict, knobs: dict, window: int | None) -> int:

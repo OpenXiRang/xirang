@@ -13,10 +13,11 @@ import sys
 from xirang_area.check import flat_param, noprice, uncosted, unmeasured
 from xirang_back import iv
 from xirang_back.sim import schedule, sim
-from xirang_core import diag
+from xirang_core import diag, ext
 from xirang_core.manifest import GEN_HW, GEN_SW, GEN_TEST, Bad, Pkg
 from xirang_core.matrix import points
 from xirang_core.resolve import resolve_pkg
+from xirang_core.when import match_when
 from xirang_gen import foreign
 from xirang_gen.check import dead_inputs, no_overlap, unused_methods
 from xirang_gen.regmap import generate as gen_regmap
@@ -81,7 +82,8 @@ def digest(d: pathlib.Path) -> str:
 
 def run(pkg: Pkg, index: dict[str, Pkg], *, out: pathlib.Path,
         clean: bool = False, point: str | None = None,
-        self_tb: bool = True) -> Matrix:
+        self_tb: bool = True, ws=None, assembly=None,
+        hooks_enabled: bool = True) -> Matrix:
     if out.exists() and clean:
         shutil.rmtree(out)
     (out / GEN_HW).mkdir(parents=True, exist_ok=True)
@@ -106,9 +108,18 @@ def run(pkg: Pkg, index: dict[str, Pkg], *, out: pathlib.Path,
     if pkg.regmap:
         found += [("XR-REG-001", m)
                   for m in unused_methods(pkg, out / GEN_HW / f"{cap}Regs.bsv")]
-    rep.problems, rep.notes = route(found, [("包 ip.yaml", pkg.ip.get("diagnostics"))])
+    layers = diag.collect_layers(pkg, ws=ws, assembly=assembly)
+    rep.problems, rep.notes = route(found, layers)
     if rep.problems:
         return rep
+
+    def _run_task(h: ext.HookSpec, c: ext.HookCtx):
+        return tasks.run(c.pkg, h.task, None, (c.out or out) / "hooks" / h.name, pkgs=index)
+
+    ext.REGISTRY.emit(
+        "before_test",
+        ext.HookCtx(event="before_test", pkg=pkg, pkgs=index, out=out),
+        enabled=hooks_enabled, task_runner=_run_task, ws=ws)
 
     pts = points(pkg)
     if point:
@@ -199,7 +210,7 @@ def run(pkg: Pkg, index: dict[str, Pkg], *, out: pathlib.Path,
                 # 上游的固件常常只对某几档有效：SERV 的 hello_uart.hex 是按 W=1
                 # 的时序编的，W=4 时串口波特率对不上，打出来是乱码。跳过要写出来，
                 # 不能让它在别的档上假装过了
-                if any(knobs.get(k) != v for k, v in (u.get("when") or {}).items()):
+                if not match_when(u.get("when"), knobs):
                     notes.append(f"上游 {u['name']}：这一档不适用（要 "
                                  + " ".join(f"{k}={v}" for k, v in u["when"].items()) + "）")
                     continue
@@ -236,4 +247,9 @@ def run(pkg: Pkg, index: dict[str, Pkg], *, out: pathlib.Path,
         rep.rows.append(Row(lbl, Mark.bad if bad else Mark.ok,
                             "；".join(notes) if notes else
                             " · ".join(x for x in (ks, "跑了" + "、".join(did) if did else "") if x)))
+    ext.REGISTRY.emit(
+        "after_test",
+        ext.HookCtx(event="after_test", pkg=pkg, pkgs=index, out=out,
+                    extra={"failed": rep.failed, "ran": rep.ran}),
+        enabled=hooks_enabled, task_runner=_run_task, ws=ws)
     return rep

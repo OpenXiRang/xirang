@@ -11,6 +11,7 @@ import dataclasses
 import pathlib
 from collections.abc import Callable
 
+from xirang_core import ext
 from xirang_core.manifest import Bad, Pkg
 from xirang_core.model import Resolved
 
@@ -37,19 +38,30 @@ class Target:
 TARGETS: dict[str, Target] = {}
 
 
-def target(name: str, ext: str, desc: str, needs: tuple[str, ...] = ()):
+def target(name: str, ext: str = "", desc: str = "", needs: tuple[str, ...] = (), *,
+           suffix: str = ""):
+    # ext 参数保持向后兼容，避免与模块名冲突时也可用 suffix
+    file_ext = suffix or ext
+
     def deco(fn):
-        TARGETS[name] = Target(name=name, ext=ext, desc=desc,
-                               render=fn, needs=frozenset(needs))
+        t = Target(name=name, ext=file_ext, desc=desc,
+                   render=fn, needs=frozenset(needs))
+        TARGETS[name] = t
+        globals()["ext"].REGISTRY.register_exporter(t, override=True)
         return fn
     return deco
 
 
+def _all_targets() -> dict[str, Target]:
+    return {**TARGETS, **ext.REGISTRY.exporters}
+
+
 def pick(name: str | None) -> Target:
-    t = TARGETS.get(name or "resolved")
+    all_t = _all_targets()
+    t = all_t.get(name or "resolved")
     if t is None:
         raise Bad(f"XR-EXP-001 不认识的导出格式 {name!r}。"
-                  f"可选：{', '.join(sorted(TARGETS))}")
+                  f"可选：{', '.join(sorted(all_t))}")
     return t
 
 
@@ -86,6 +98,7 @@ def check(t: Target, ctx: Ctx) -> None:
 
 
 def listing() -> str:
-    w = max(len(n) for n in TARGETS)
+    all_t = _all_targets()
+    w = max(len(n) for n in all_t)
     return "\n".join(f"  {t.name:<{w}}  {t.ext:<8} {t.desc}"
-                      for t in sorted(TARGETS.values(), key=lambda x: x.name))
+                      for t in sorted(all_t.values(), key=lambda x: x.name))
