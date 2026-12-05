@@ -32,8 +32,38 @@ _AHB = (("haddr", "out", 32, None), ("hwrite", "out", 1, None), ("htrans", "out"
         ("hwdata", "out", 32, None), ("hready", "in", 1, None), ("hresp", "in", 1, None),
         ("hexokay", "in", 1, 0), ("hrdata", "in", 32, None))
 
+_APB4 = (("paddr", "in", 32, None), ("pprot", "in", 3, 0), ("psel", "in", 1, None),
+         ("penable", "in", 1, None), ("pwrite", "in", 1, None), ("pwdata", "in", 32, None),
+         ("pstrb", "in", 4, 0xF), ("pready", "out", 1, 1), ("prdata", "out", 32, None),
+         ("pslverr", "out", 1, 0))
+
+_AXI4LITE = (("awvalid", "in", 1, None), ("awaddr", "in", 32, None), ("awprot", "in", 3, 0),
+             ("awready", "out", 1, None), ("wvalid", "in", 1, None), ("wdata", "in", 32, None),
+             ("wstrb", "in", 4, 0xF), ("wready", "out", 1, None), ("bvalid", "out", 1, None),
+             ("bresp", "out", 2, 0), ("bready", "in", 1, None), ("arvalid", "in", 1, None),
+             ("araddr", "in", 32, None), ("arprot", "in", 3, 0), ("arready", "out", 1, None),
+             ("rvalid", "out", 1, None), ("rdata", "out", 32, None), ("rresp", "out", 2, 0),
+             ("rready", "in", 1, None))
+
+_WB = (("cyc_i", "in", 1, None), ("stb_i", "in", 1, None), ("we_i", "in", 1, None),
+       ("adr_i", "in", 32, None), ("dat_i", "in", 32, None), ("sel_i", "in", 4, 0xF),
+       ("ack_o", "out", 1, None), ("err_o", "out", 1, 0), ("stall_o", "out", 1, 0),
+       ("dat_o", "out", 32, None))
+
+_TLUL = (("a_valid", "in", 1, None), ("a_opcode", "in", 3, None), ("a_param", "in", 3, 0),
+         ("a_size", "in", 2, None), ("a_source", "in", 4, 0), ("a_address", "in", 32, None),
+         ("a_mask", "in", 4, 0xF), ("a_data", "in", 32, None), ("a_corrupt", "in", 1, 0),
+         ("a_ready", "out", 1, None), ("d_valid", "out", 1, None), ("d_opcode", "out", 3, None),
+         ("d_param", "out", 2, 0), ("d_size", "out", 2, 0), ("d_source", "out", 4, 0),
+         ("d_sink", "out", 1, 0), ("d_denied", "out", 1, 0), ("d_data", "out", 32, None),
+         ("d_corrupt", "out", 1, 0), ("d_ready", "in", 1, None))
+
 PROFILES = {
     "ahb5": Profile("Ahb", "AhbMgrPins", "mkAhbMgr", _AHB),
+    "apb4": Profile("Apb4", "Apb4SlavePins", "mkApb4Adopt", _APB4),
+    "axi4-lite": Profile("Axi4Lite", "Axi4LiteSlavePins", "mkAxi4LiteAdopt", _AXI4LITE),
+    "wishbone": Profile("Wishbone", "WbSlavePins", "mkWbAdopt", _WB),
+    "tl-ul": Profile("Tilelink", "TlulSlavePins", "mkTlulAdopt", _TLUL),
 }
 for _pname, _pinfo in PROFILES.items():
     ext.REGISTRY.register_profile(
@@ -41,6 +71,14 @@ for _pname, _pinfo in PROFILES.items():
             name=_pname, pkg=_pinfo.pkg, pins=_pinfo.pins,
             adapter=_pinfo.adapter, signals=_pinfo.signals, addr=_pinfo.addr),
         override=True)
+
+
+def all_profiles() -> dict[str, Profile]:
+    """合并内建协议档案与插件注册的档案。"""
+    out = dict(PROFILES)
+    for name, spec in ext.REGISTRY.profiles.items():
+        out[name] = Profile(spec.pkg, spec.pins, spec.adapter, spec.signals, spec.addr)
+    return out
 
 RESERVED = {"module", "interface", "method", "rule", "begin", "end", "input", "output",
             "reg", "wire", "type", "case", "default", "if", "else", "return", "let"}
@@ -114,9 +152,10 @@ def generate(pkg_name: str, e: dict, ports: dict, params: dict) -> tuple[str, li
         raise Bad(f"XR-SPEC-001 {pkg_name}: 高有效的复位本版还不能直接进装配")
     also = list((e.get("clock") or {}).get("also") or [])
     eps = endpoints(e, ports)
+    profs = all_profiles()
     bpkg, mod, ifc = names(pkg_name)
     m = camel(pkg_name)
-    imports = sorted({PROFILES[x.profile].pkg for x in eps if x.profile in PROFILES})
+    imports = sorted({profs[x.profile].pkg for x in eps if x.profile in profs})
     L = [f"package {bpkg};", "",
          f"// 由息壤照 {pkg_name} 的 ip.yaml 与展开后的端口表生成，勿手改。", ""]
     L += [f"import {p}::*;" for p in imports] + ([""] if imports else [])
@@ -155,8 +194,8 @@ def generate(pkg_name: str, e: dict, ports: dict, params: dict) -> tuple[str, li
     L.append(f"  schedule ({', '.join(every)}) CF ({', '.join(every)});")
     L += ["endmodule", ""]
     for x in eps:
-        if x.profile in PROFILES:
-            L += view(m, x, PROFILES[x.profile]) + [""]
+        if x.profile in profs:
+            L += view(m, x, profs[x.profile]) + [""]
     L += ["endpackage", ""]
     return "\n".join(L), eps
 

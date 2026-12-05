@@ -9,9 +9,15 @@
 实例声明的 `RegManager` 子接口是**发起口**：核要取指与访存、DMA 要搬数据。
 它们不接到顶层，而是接进 `mkXbar` 与外部总线一起排队。
 """
+import pathlib
+
+from xirang_back import sv
 from xirang_core.manifest import Bad, Pkg, slow_ctrl
 from xirang_core.model import Resolved
-from xirang_gen.wrap import BUSES, sub_targs
+from xirang_core.when import match_when
+from xirang_gen import bvi, foreign
+from xirang_gen.segments import validate_segments
+from xirang_gen.wrap import all_buses, bus_pins_type, sub_targs
 
 MANAGER = "RegManager"
 TARGET = "RegTarget"
@@ -25,21 +31,45 @@ def _lit(v) -> str:
     return f'"{v}"'
 
 
-def assemble(res: Resolved, pkgs: dict[str, Pkg], top_module: str) -> str:
+def _raw_expr(s: str) -> bool:
+    return any(op in s for op in ("&&", "||", " ? ", " + ", " - "))
+
+
+def assemble(res: Resolved, pkgs: dict[str, Pkg], top_module: str, *,
+             foreign_ports: dict[str, dict] | None = None) -> str:
+    txt, _, _ = assemble_bundle(res, pkgs, top_module, foreign_ports=foreign_ports)
+    return txt
+
+
+def assemble_bundle(res: Resolved, pkgs: dict[str, Pkg], top_module: str, *,
+                    foreign_ports: dict[str, dict] | None = None
+                    ) -> tuple[str, dict[str, str], list[pathlib.Path]]:
     # none：片外没有总线口，片上总线只由片内的发起方驱动（无核交换机靠 SPI 从口桥管理）
+    buses = all_buses()
     ext = res.bus != "none"
-    if ext and res.bus not in BUSES:
-        raise Bad(f"本版装配只支持 {sorted(BUSES)} 与 none，收到 {res.bus}")
-    bus = BUSES.get(res.bus)
+    if ext and res.bus not in buses:
+        raise Bad(f"本版装配只支持 {sorted(buses)} 与 none，收到 {res.bus}")
+    bus = buses.get(res.bus)
     root = pkgs[res.top]
+    validate_segments(root, res, pkgs)
     ctrl = (root.ip.get("contract") or {}).get("ctrl") or {}
     aw, dw = ctrl.get("aw", 32), ctrl.get("dw", 32)
     hexw = (aw + 3) // 4
+    is_v03 = str(root.ip.get("spec", "")) == "0.3"
+
+    # 汇总装配及各实例旋钮供条件判断使用
+    when_ctx: dict[str, object] = dict(root.chip())
+    for inst in res.instances:
+        for k, v in inst.values.items():
+            when_ctx[f"{inst.name}.{k}"] = v.value
 
     imports, decls, devs, pins_if, pins_impl = [], [], [], [], []
+    extra_bsv: dict[str, str] = {}
+    foreign_rtl: list[pathlib.Path] = []
     # 会停顿的设备走另一条向量。中断号照实例次序单记一份：设备分了两条向量，
     # 位号就不能再靠 devs 的下标了。
     slows, irqs = [], []
+    multi_irq = False
     # 装配里接过的子接口不能再往顶层透传：一个 always_enabled 方法
     # 既被片内规则调、又从顶层露出去，就是两个调用方，冲突。
     wired = set()
@@ -51,15 +81,64 @@ def assemble(res: Resolved, pkgs: dict[str, Pkg], top_module: str) -> str:
         if len(bits) == 2:
             piped.add((bits[0], bits[1]))
     for c in root.ip.get("connect") or []:
-        bits = str(c.get("to") or "").split(".")
-        if len(bits) >= 2:
-            wired.add((bits[0], bits[1]))
+        for side in ("to", "from"):
+            bits = str(c.get(side) or "").split(".")
+            if len(bits) >= 2:
+                wired.add((bits[0], bits[1]))
     irq_if, irq_impl, irq_decl, mgrs = [], [], [], []
     seen = set()
     k = ks = 0
+    inst_pins: dict[tuple[str, str], tuple[str, str]] = {}
 
     for inst in res.instances:
         p = pkgs[inst.of]
+        if p.foreign_emit() is not None and not any(
+                e.get("kind") == "bsv" for e in p.ip.get("emit", []) or []):
+            fe = p.foreign_emit()
+            knobs = foreign.knobs_of(inst.values)
+            fsrc = foreign.sources(p, "syn", knobs)
+            for f in fsrc.files:
+                if f not in foreign_rtl:
+                    foreign_rtl.append(f)
+            ports = (foreign_ports or {}).get(inst.name) or (foreign_ports or {}).get(p.name)
+            if ports is None:
+                elab = sv.elaborate(
+                    fsrc.files, fe["top"], foreign.numeric(p, inst.values),
+                    foreign.defines(p, inst.values, "syn"),
+                    foreign.includes(p, "syn", knobs),
+                    libdirs=fsrc.libdirs,
+                )
+                if elab is None or elab.errs:
+                    raise Bad(f"XR-FGN-003 黑盒 {inst.name}({p.name}) 在装配中展开失败或未装 pyslang")
+                ports = elab.ports
+            bvi_txt, eps = bvi.generate(p.name, fe, ports, foreign.numeric(p, inst.values))
+            bpkg, bmod, bifc = bvi.names(p.name)
+            extra_bsv[f"{bpkg}.bsv"] = bvi_txt
+            if bpkg not in seen:
+                imports.append(f"import {bpkg}::*;")
+                seen.add(bpkg)
+            profs = bvi.all_profiles()
+            for ep in eps:
+                if ep.profile in profs and profs[ep.profile].pkg not in seen:
+                    imports.append(f"import {profs[ep.profile].pkg}::*;")
+                    seen.add(profs[ep.profile].pkg)
+            decls.append(f"  {bifc} {inst.name} <- {bmod};")
+            for ep in eps:
+                ep_attr = bvi.ident(ep.name)
+                if ep.kind == "transaction" and ep.role == "manager" and ep.profile in profs:
+                    pf = profs[ep.profile]
+                    mgr_name = f"{inst.name}_{ep_attr}_mgr"
+                    decls.append(f"  RegManager#(32, 32) {mgr_name} <- {pf.adapter}("
+                                 f"{ep_attr}View({inst.name}.{ep_attr}));")
+                    if (inst.name, ep_attr) not in piped:
+                        mgrs.append(mgr_name)
+                elif ep.kind == "physical":
+                    inst_pins[(inst.name, ep_attr)] = (
+                        f"{bvi.camel(p.name)}{bvi.camel(ep.name)}",
+                        f"{inst.name}.{ep_attr}",
+                    )
+            continue
+
         e = p.bsv_emit()
         if e["package"] not in seen:
             imports.append(f"import {e['package']}::*;")
@@ -87,13 +166,23 @@ def assemble(res: Resolved, pkgs: dict[str, Pkg], top_module: str) -> str:
                 raise Bad(f"{inst.name} 没有地址，且它的包没有 regmap.yaml 的 base")
             span = inst.size or (1 << iaw)
             ip_irqs = (p.ip.get("contract") or {}).get("irq", []) or []
+            if len(ip_irqs) > 1 or any(iq.get("width") for iq in ip_irqs):
+                multi_irq = True
             if not ip_irqs:
                 one = "tagged Invalid"
-            elif ip_irqs[0].get("width"):
-                one = f"tagged Valid ({inst.name}.{ip_irqs[0]['name']} != 0)"
+                irqs.append("False")
             else:
-                one = f"tagged Valid {inst.name}.{ip_irqs[0]['name']}"
-            irqs.append("False" if not ip_irqs else one[len("tagged Valid "):])
+                if ip_irqs[0].get("width"):
+                    one = f"tagged Valid ({inst.name}.{ip_irqs[0]['name']} != 0)"
+                else:
+                    one = f"tagged Valid {inst.name}.{ip_irqs[0]['name']}"
+                for iq in ip_irqs:
+                    if w_irq := iq.get("width"):
+                        w_val = int(inst.values[w_irq].value if w_irq in inst.values else w_irq)
+                        for b_idx in range(w_val):
+                            irqs.append(f"unpack({inst.name}.{iq['name']}[{b_idx}])")
+                    else:
+                        irqs.append(f"{inst.name}.{iq['name']}")
             cs = e.get("ctrl_slow")
             if slow_ctrl(e, inst.values):
                 slows.append(f"  slowv[{ks}] = slowDevice({aw}'h{inst.addr:0{hexw}X}, "
@@ -114,12 +203,54 @@ def assemble(res: Resolved, pkgs: dict[str, Pkg], top_module: str) -> str:
             if s["type"] == TARGET:
                 # 会停顿的目标由 pipe 接，不往顶层透传
                 continue
-            if (inst.name, s["name"]) in wired:
+            inst_pins[(inst.name, s["name"])] = (
+                f"{s['type']}{sub_targs(s, inst.values, p.name)}",
+                f"{inst.name}.{s['name']}",
+            )
+
+    # 步 3：物理引脚处置（有 exports 段时强制四路闭合，无 exports 段时沿用自动透传以保兼容）
+    raw_exp = root.ip.get("exports")
+    if raw_exp is not None:
+        exp_items = raw_exp if isinstance(raw_exp, list) else (raw_exp.get("pins") or [])
+        ties = set((raw_exp.get("tie") or {}).keys()) if isinstance(raw_exp, dict) else set()
+        unused = set(raw_exp.get("unused") or []) if isinstance(raw_exp, dict) else set()
+        exported: set[tuple[str, str]] = set()
+        for item in exp_items:
+            if isinstance(item, str):
+                ref, alias, cond = item, None, None
+            else:
+                ref, alias, cond = item["from"], item.get("as"), item.get("when")
+            if cond is not None and not match_when(cond, when_ctx):
                 continue
-            nm = f"{inst.name}_{s['name']}"
-            pins_if.append(f"  interface {s['type']}"
-                           f"{sub_targs(s, inst.values, p.name)} {nm};")
-            pins_impl.append(f"  interface {nm} = {inst.name}.{s['name']};")
+            if "." not in ref:
+                raise Bad(f"XR-WIRE-002 {root.name}: exports 引用 {ref!r} 需写成 实例.端点")
+            iname, pname = ref.split(".", 1)
+            if (iname, pname) not in inst_pins:
+                if iname in {i.name for i in res.instances}:
+                    raise Bad(f"XR-WIRE-002 {root.name}: exports 指向不存在的引脚 {ref}")
+                continue
+            if (iname, pname) in wired:
+                raise Bad(f"XR-WIRE-002 {root.name}: 引脚 {ref} 已在片内连线，不可同时导出")
+            exported.add((iname, pname))
+            if_type, expr = inst_pins[(iname, pname)]
+            nm = alias or f"{iname}_{pname}"
+            pins_if.append(f"  interface {if_type} {nm};")
+            pins_impl.append(f"  interface {nm} = {expr};")
+
+        for (iname, pname) in inst_pins:
+            ref = f"{iname}.{pname}"
+            if (iname, pname) in wired or (iname, pname) in exported:
+                continue
+            if ref in ties or ref in unused:
+                continue
+            raise Bad(f"XR-WIRE-002 {root.name}: 引脚 {ref} 未处置（需在 connect/exports/tie/unused 四选一）")
+    else:
+        for (iname, pname), (if_type, expr) in inst_pins.items():
+            if (iname, pname) in wired:
+                continue
+            nm = f"{iname}_{pname}"
+            pins_if.append(f"  interface {if_type} {nm};")
+            pins_impl.append(f"  interface {nm} = {expr};")
 
     if not k + ks:
         raise Bad(f"{res.top} 的地址图是空的——至少要有一个带控制口的实例")
@@ -128,6 +259,7 @@ def assemble(res: Resolved, pkgs: dict[str, Pkg], top_module: str) -> str:
     # 装配清单的 connect 段里，这里只查名字、落成一条规则。名字认不出来就报错。
     wires = []
     names = {i.name for i in res.instances}
+    all_decl_names = {s.get("name") for s in root.ip.get("instances") or []}
     # 发起口接会停顿的目标：四个方法的握手，是 mkPipe 一个模块的事，
     # 不是一条方法调用，所以跟 connect 分开写。
     for n3, c in enumerate(root.ip.get("pipe") or []):
@@ -146,36 +278,51 @@ def assemble(res: Resolved, pkgs: dict[str, Pkg], top_module: str) -> str:
                      f"{c['target']});")
         wires.append("")
     for n2, c in enumerate(root.ip.get("connect") or []):
-        unknown = set(c) - {"to", "args", "desc"}
+        unknown = set(c) - {"from", "to", "args", "when", "desc"}
         if unknown:
             raise Bad(f"connect 第 {n2 + 1} 条有不认识的键 {sorted(unknown)}")
+        if (w_cond := c.get("when")) is not None and not match_when(w_cond, when_ctx):
+            continue
         tgt = str(c.get("to") or "")
         if not tgt:
             raise Bad(f"connect 第 {n2 + 1} 条没写 to")
         who = tgt.split(".")[0]
         if who not in names:
-            raise Bad(f"connect 的 to 指向不存在的实例 {who}")
-        # 只有写成 实例.方法 或 实例[下标] 的才算引用，其余当字面量
-        # （接地就写 False，接常数就写数）。这样一来引用写错必报，
-        # 而字面量不必编进白名单。
-        for a in c.get("args") or []:
-            s2 = str(a)
-            if "." not in s2 and "[" not in s2:
+            if who in all_decl_names:
                 continue
-            ref = s2.split(".")[0].split("[")[0].strip()
-            if ref not in names:
-                raise Bad(f"connect 的 args 提到不存在的实例 {ref}")
-        call = ", ".join(str(a) for a in (c.get("args") or []))
+            raise Bad(f"connect 的 to 指向不存在的实例 {who}")
+        if "from" in c:
+            src = str(c["from"])
+            src_who = src.split(".")[0]
+            if src_who not in names:
+                if src_who in all_decl_names:
+                    continue
+                raise Bad(f"connect 的 from 指向不存在的实例 {src_who}")
+            args_list = [src]
+        else:
+            args_list = list(c.get("args") or [])
+            for a in args_list:
+                s2 = str(a)
+                if is_v03 and _raw_expr(s2):
+                    raise Bad(f"XR-SPEC-001 connect 第 {n2 + 1} 条在 spec 0.3 下不允许裸 BSV 表达式 {s2!r}")
+                if "." not in s2 and "[" not in s2:
+                    continue
+                ref = s2.split(".")[0].split("[")[0].strip()
+                if ref not in names:
+                    if ref in all_decl_names:
+                        continue
+                    raise Bad(f"connect 的 args 提到不存在的实例 {ref}")
+        call = ", ".join(str(a) for a in args_list)
         if c.get("desc"):
             wires.append(f"  // {c['desc']}")
         wires += [f"  rule wire{n2}_{who};",
                   f"    {tgt}({call});",
                   "  endrule", ""]
-    ni = k + ks
+    ni = len(irqs) if multi_irq else (k + ks)
     irq_if.append(f"  (* always_ready, result = \"irqs\" *) method Bit#({ni}) irqs;")
-    if ks:
-        # 设备分两条向量之后 irqsOf 只看得见一半，位号改由实例次序直接铺开。
-        # 没有慢设备时仍走原式：一处等价改写会让全库装配的价目表统统作废。
+    if ks or multi_irq:
+        # 设备分两条向量或存在多线中断之后 irqsOf 只看得见每设备 1 位，位号直接铺开。
+        # 没有慢设备且无多中断时仍走原式：一处等价改写会让全库装配的价目表统统作废。
         # 这几行是语句不是子接口，得排在规则之前（P0032）。
         irq_decl.append(f"  Vector#({ni}, Bool) irqv = newVector;")
         irq_decl += [f"  irqv[{i}] = {x};" for i, x in enumerate(irqs)]
@@ -190,6 +337,8 @@ def assemble(res: Resolved, pkgs: dict[str, Pkg], top_module: str) -> str:
         raise Bad(f"{res.top} 写了 bus: none，片上却没有发起方——地址图上的设备谁也访问不到")
     extmgr = [f"  Apb4Manager#({aw}, {dw}) extbus <- mkApb4Manager;"] if ext else []
     if m and ext:
+        if res.bus != "apb4":
+            raise Bad(f"{res.top}: 多发起方装配的外部总线当前只支持 apb4，收到 {res.bus}")
         mgrs.append("extbus.mgr")
         m += 1
     if m and ks:
@@ -254,9 +403,11 @@ def assemble(res: Resolved, pkgs: dict[str, Pkg], top_module: str) -> str:
     else:
         # 片上只有这一个发起方，慢织体可以直接接到 PREADY 上，不必再排一次队
         b2 = bus["bindt"] if ks else bus["bind"]
+        pins_t = bus_pins_type(bus["pins"], aw, dw, res.bus)
         fabric = [mkfab,
-                  f"  {bus['pins']}#({aw}, {dw}) sl <- {b2}(fab);"]
+                  f"  {pins_t} sl <- {b2}(fab);"]
 
+    ext_pins_t = bus_pins_type(bus["pins"], aw, dw, res.bus) if ext else ""
     L = [
         f"package {top_module}Pkg;",
         "",
@@ -269,7 +420,7 @@ def assemble(res: Resolved, pkgs: dict[str, Pkg], top_module: str) -> str:
         *imports,
         "",
         f"interface {top_module}Ifc;",
-        *([f"  interface {bus['pins']}#({aw}, {dw}) bus;"] if ext else []),
+        *([f"  interface {ext_pins_t} bus;"] if ext else []),
         *pins_if,
         *irq_if,
         "endinterface",
@@ -298,7 +449,7 @@ def assemble(res: Resolved, pkgs: dict[str, Pkg], top_module: str) -> str:
         "",
         "endpackage",
     ]
-    return "\n".join(L) + "\n"
+    return "\n".join(L) + "\n", extra_bsv, foreign_rtl
 
 
 def addr_map(res: Resolved) -> str:

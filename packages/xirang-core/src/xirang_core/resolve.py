@@ -231,7 +231,10 @@ def resolve(top: str, search: list[pathlib.Path],
         names = {s.get("name") for s in pkg.ip.get("instances", []) or []}
         if stray := sorted(set(inherited) - names):
             raise Bad(f"{pkg.name} 没有实例 {stray}：点号键落不到实例上")
+        ctx_here = {k: v for k, v in flow.items() if k != "__from__"}
         for spec in pkg.ip.get("instances", []) or []:
+            if (w := spec.get("when")) is not None and not match_when(w, ctx_here):
+                continue
             sub = _find_pkg(spec["of"], search)
             if sub.is_library:
                 raise Bad(f"{spec['name']} 例化了库包 {spec['of']}——"

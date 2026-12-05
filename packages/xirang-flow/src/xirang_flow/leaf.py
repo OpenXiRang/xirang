@@ -6,7 +6,7 @@ from xirang_back.ecc import synth
 from xirang_core.manifest import GEN_HW, GEN_SW, Bad, Pkg
 from xirang_core.resolve import resolve_pkg
 from xirang_gen.regmap import generate as gen_regmap
-from xirang_gen.wrap import BUSES, flat_emit, neutral, wrap
+from xirang_gen.wrap import all_buses, flat_emit, neutral, wrap
 
 from .report import Leaf
 
@@ -16,7 +16,7 @@ def bus_price(pkg: Pkg, index: dict[str, Pkg]) -> float:
     e = flat_emit(pkg)
     if e is None:
         return 0.0
-    m = index.get(BUSES[e["bus"]]["manifest"])
+    m = index.get(all_buses()[e["bus"]]["manifest"])
     return price(m, {})[0] if m and (m.ip.get("area") or {}).get("base") else 0.0
 
 

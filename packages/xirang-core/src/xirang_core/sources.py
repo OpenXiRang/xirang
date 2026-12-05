@@ -125,3 +125,64 @@ def flist(path: pathlib.Path, env: dict, root: pathlib.Path, base: pathlib.Path,
             out.add(res(t), f"flist {path.name}")
         i += 1
     return out
+
+
+_SV_PKG_DEF = re.compile(r"(?:^|[;\s])\s*(?:package|module|interface)\s+([A-Za-z_]\w*)\b")
+_SV_IMPORT = re.compile(r"\bimport\s+([A-Za-z_]\w*)::")
+_SV_TYPE_REF = re.compile(r"\b([A-Za-z_]\w*)::")
+_SV_INST = re.compile(r"(?:^|[;\s])\s*([A-Za-z_]\w*)\s+(?:#\s*\([^)]*\)\s*)?[A-Za-z_]\w*\s*\(")
+_SV_KW = {
+    "module", "endmodule", "package", "endpackage", "interface", "endinterface",
+    "function", "endfunction", "task", "endtask", "begin", "end", "if", "else",
+    "for", "while", "case", "always", "always_ff", "always_comb", "assign",
+    "wire", "logic", "reg", "input", "output", "inout", "localparam", "parameter",
+}
+
+
+def order_sv(files: list[pathlib.Path]) -> list[pathlib.Path]:
+    """按 SV package/module 定义与引用做稳定拓扑排序，定义在前、例化在后。"""
+    if len(files) <= 1:
+        return list(files)
+    defs: dict[str, int] = {}
+    texts: list[str] = []
+    for idx, f in enumerate(files):
+        try:
+            txt = f.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            txt = ""
+        texts.append(txt)
+        for m in _SV_PKG_DEF.finditer(txt):
+            defs.setdefault(m.group(1), idx)
+
+    adj: dict[int, set[int]] = {i: set() for i in range(len(files))}
+    indeg = [0] * len(files)
+    for idx, txt in enumerate(texts):
+        refs = (
+            set(_SV_IMPORT.findall(txt))
+            | set(_SV_TYPE_REF.findall(txt))
+            | {m for m in _SV_INST.findall(txt) if m not in _SV_KW}
+        )
+        for sym in refs:
+            owner = defs.get(sym)
+            if owner is not None and owner != idx and idx not in adj[owner]:
+                adj[owner].add(idx)
+                indeg[idx] += 1
+
+    ready = [i for i in range(len(files)) if indeg[i] == 0]
+    out_idx: list[int] = []
+    seen: set[int] = set()
+    while ready:
+        cur = ready.pop(0)
+        if cur in seen:
+            continue
+        seen.add(cur)
+        out_idx.append(cur)
+        for nxt in sorted(adj[cur]):
+            indeg[nxt] -= 1
+            if indeg[nxt] == 0:
+                ready.append(nxt)
+                ready.sort()
+    for i in range(len(files)):
+        if i not in seen:
+            out_idx.append(i)
+    return [files[i] for i in out_idx]

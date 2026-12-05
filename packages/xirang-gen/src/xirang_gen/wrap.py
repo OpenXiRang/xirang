@@ -10,14 +10,37 @@ from xirang_core import ext
 from xirang_core.manifest import Bad, Pkg, slow_ctrl
 
 # 每种总线：BSV 包名、引脚接口、绑定器、以及实现它的那个仓（面积记在那里）。
-# 加一种总线是往这张表加一行。
+# 加一种总线是往这张表加一行，同时注册进统一扩展注册表供插件覆盖或追加。
 BUSES = {
     "apb4": {"pkg": "Apb4", "pins": "Apb4SlavePins", "bind": "mkApb4Bind",
              "bindt": "mkApb4BindT", "manifest": "amba"},
+    "axi4-lite": {"pkg": "Axi4Lite", "pins": "Axi4LiteSlavePins", "bind": "mkAxi4LiteBind",
+                  "bindt": "mkAxi4LiteBindT", "manifest": "amba"},
+    "wishbone": {"pkg": "Wishbone", "pins": "WbSlavePins", "bind": "mkWbBind",
+                 "bindt": "mkWbBindT", "manifest": "wishbone"},
+    "tl-ul": {"pkg": "Tilelink", "pins": "TlulSlavePins", "bind": "mkTlulBind",
+              "bindt": "mkTlulBindT", "manifest": "tilelink"},
 }
 for _bname, _binfo in BUSES.items():
     ext.REGISTRY.register_bus(
         ext.BusSpec(name=_bname, **_binfo), override=True)
+
+
+def all_buses() -> dict[str, dict]:
+    """合并内建总线与插件注册的总线。"""
+    out = dict(BUSES)
+    for name, spec in ext.REGISTRY.buses.items():
+        out[name] = {
+            "pkg": spec.pkg, "pins": spec.pins, "bind": spec.bind,
+            "bindt": spec.bindt, "manifest": spec.manifest,
+        }
+    return out
+
+
+def bus_pins_type(pins: str, aw: int, dw: int, bus_name: str = "") -> str:
+    if bus_name == "tl-ul" or pins == "TlulSlavePins":
+        return f"{pins}#({aw}, {dw}, 4)"
+    return f"{pins}#({aw}, {dw})"
 
 
 def _lit(v) -> str:
@@ -27,13 +50,14 @@ def _lit(v) -> str:
 
 
 def flat_emit(pkg: Pkg) -> dict | None:
+    buses = all_buses()
     for e in pkg.ip.get("emit", []) or []:
         if e.get("kind") == "verilog-flat":
             if "bus" not in e:
                 raise Bad(f"{pkg.name}: verilog-flat 必须带 bus——"
                           f"扁平化要选一种总线，外人不讲我们的契约")
-            if e["bus"] not in BUSES:
-                raise Bad(f"{pkg.name}: 本版扁平化只支持 {sorted(BUSES)}，"
+            if e["bus"] not in buses:
+                raise Bad(f"{pkg.name}: 本版扁平化只支持 {sorted(buses)}，"
                           f"收到 {e['bus']}")
             return e
     return None
@@ -110,12 +134,13 @@ def wrap(pkg: Pkg, vals) -> str:
     if shape != "flat":
         raise Bad(f"{pkg.name} 的契约形态是 {shape}，本版只给 flat 生成扁平顶层。"
                   f"server 形态要先接一个绑定器，代价另计")
-    bus = BUSES[e["bus"]]
+    bus = all_buses()[e["bus"]]
     s = _shape(pkg, vals)
     b, cap = s["b"], s["cap"]
+    pins_t = bus_pins_type(bus["pins"], s["aw"], s["dw"], e["bus"])
 
     ifc = [f"interface {cap}WrapIfc;",
-           f"  interface {bus['pins']}#({s['aw']}, {s['dw']}) bus;"]
+           f"  interface {pins_t} bus;"]
     ifc += [f"  interface {x['type']}{sub_targs(x, vals, pkg.name)} {x['name']};"
             for x in s["subs"]]
     ifc += [f'  (* always_ready, result = "{n}" *) '
@@ -126,7 +151,7 @@ def wrap(pkg: Pkg, vals) -> str:
     body = [
         f"  {b['interface']}#({s['targs']}) m <- {b['module']}"
         f"({b['config_type']} {{ {s['feats']} }});",
-        f"  {bus['pins']}#({s['aw']}, {s['dw']}) sl <- "
+        f"  {pins_t} sl <- "
         f"{bus['bindt' if s['ctrl_type'] == 'RegTarget' else 'bind']}"
         f"(m.{s['ctrl_name']});",
         "",

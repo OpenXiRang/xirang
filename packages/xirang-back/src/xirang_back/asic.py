@@ -116,6 +116,41 @@ def ports(text: str, module: str) -> list[Port]:
     return [decl[p] for p in order]
 
 
+_NAMED_CONN = re.compile(r"\.(" + _ID + r")\s*\(([^)]*)\)")
+
+
+def dangling_inputs(text: str, top: str, *, ignore: set[str] | None = None) -> list[str]:
+    """展平后检查顶层及子模块例化中未驱动的悬空输入端口（`XR-WIRE-003`）。"""
+    skip = ignore or set()
+    mod_inputs: dict[str, set[str]] = {}
+    bodies: dict[str, str] = {}
+    for m in re.finditer(rf"^module\s+({_ID})\s*\((.*?)\);(.*?)^endmodule",
+                         text, re.M | re.S):
+        mname, body = m.group(1), m.group(3)
+        bodies[mname] = body
+        mod_inputs[mname] = {
+            d.group(4) for d in DECL.finditer(body) if d.group(1) == "input"
+        }
+
+    bad: list[str] = []
+    for mname, body in bodies.items():
+        for inst_m in re.finditer(
+                rf"^\s+({_ID})\s+({_ID})\s*\((.*?)\)\s*;", body, re.M | re.S):
+            sub_mod, inst_name, conns_raw = inst_m.group(1), inst_m.group(2), inst_m.group(3)
+            if sub_mod not in mod_inputs:
+                continue
+            wired: dict[str, str] = {}
+            for cm in _NAMED_CONN.finditer(conns_raw):
+                wired[cm.group(1)] = cm.group(2).strip()
+            for inp in sorted(mod_inputs[sub_mod]):
+                ref = f"{inst_name}.{inp}"
+                if ref in skip or inp in skip:
+                    continue
+                if inp not in wired or not wired[inp]:
+                    bad.append(f"{mname}:{ref}")
+    return bad
+
+
 def check(v: pathlib.Path, top: str, prefix: str) -> list[str]:
     """交付的 .v 自己能不能站住：只有顶层不带前缀，yosys 按它展开不缺模块。"""
     txt = v.read_text(encoding="utf-8")

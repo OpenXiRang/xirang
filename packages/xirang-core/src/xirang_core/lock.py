@@ -75,12 +75,14 @@ def _sources(pkg: Pkg) -> dict[str, dict]:
         if isinstance(spec, str):
             out[name] = {"req": spec}
         elif isinstance(spec, dict):
-            unknown = set(spec) - {"path", "git", "rev", "version"}
+            unknown = set(spec) - {"path", "git", "rev", "repo", "branch", "ref", "version"}
             if unknown:
                 raise Bad(f"{pkg.name} 的依赖 {name}：不认识的键 {sorted(unknown)}")
-            if "git" in spec and "rev" not in spec:
-                raise Bad(f"{pkg.name} 的依赖 {name}：给了 git 就必须给 rev，"
+            if "git" in spec and "rev" not in spec and "ref" not in spec:
+                raise Bad(f"{pkg.name} 的依赖 {name}：给了 git 就必须给 rev 或 ref，"
                           f"否则锁不住")
+            if "repo" in spec and "ref" not in spec and "branch" not in spec:
+                raise Bad(f"{pkg.name} 的依赖 {name}：给了 repo 至少要给 branch 或 ref")
             out[name] = dict(spec)
         else:
             raise Bad(f"{pkg.name} 的依赖 {name} 写法不认识")
@@ -109,16 +111,20 @@ def _git(root: pathlib.Path, rev: str) -> str | None:
     return r.stdout.strip() if r.returncode == 0 else None
 
 
-def locate(by: Pkg, name: str, spec: dict, index: dict[str, Pkg]) -> Pkg:
+def locate(by: Pkg, name: str, spec: dict, index: dict[str, Pkg],
+           patches: dict | None = None) -> Pkg:
     """依赖从哪来。
 
     从前这里只按名字在搜索路径上扫，`path:` 与 `git:` 写了也没人读——清单说得出
     「这个依赖来自哪」，工具却做不到，两边各说各的。现在来源真的用于定位：写了
-    `path:` 的依赖不必在搜索路径上也找得到，写了 `git:` 的要核对检出停在哪个提交。
+    `path:` 的依赖不必在搜索路径上也找得到，写了 `git:`/`repo:` 的要核对检出停在哪个提交。
 
-    本版不联网取：`git:` 认的是本机已有的检出。取不取得到是另一件事，**核对得对不对
+    本版不联网取：`git:`/`repo:` 认的是本机已有的检出。取不取得到是另一件事，**核对得对不对
     是这一件**。
     """
+    if patches and name in patches:
+        p_spec = patches[name]
+        spec = {"path": p_spec} if isinstance(p_spec, str) else dict(p_spec)
     if p := spec.get("path"):
         root = (by.root / p).resolve()
         if not (root / "ip.yaml").is_file():
@@ -129,18 +135,26 @@ def locate(by: Pkg, name: str, spec: dict, index: dict[str, Pkg]) -> Pkg:
             raise Bad(f"XR-DEP-002 {by.name} 的依赖 {name}：path 指向的包叫 "
                       f"{got.name}，不是 {name}")
         return got
-    if url := spec.get("git"):
+    if url := (spec.get("repo") or spec.get("git")):
         got = index.get(name)
         if got is None:
-            raise Bad(f"XR-DEP-003 {by.name} 的依赖 {name} 声明了 git: {url}，"
+            raise Bad(f"XR-DEP-003 {by.name} 的依赖 {name} 声明了来源 {url}，"
                       f"但本机没有它的检出。本版不联网取，先克隆到搜索路径上")
-        want, head = _git(got.root, spec["rev"]), _git(got.root, "HEAD")
-        if want is None:
-            raise Bad(f"XR-DEP-004 {by.name} 的依赖 {name}：{got.root} 里解不出 "
-                      f"rev {spec['rev']}")
-        if want != head:
-            raise Bad(f"XR-DEP-004 {by.name} 的依赖 {name}：声明 rev {spec['rev']}"
-                      f"（{want[:12]}），检出停在 {head[:12]}")
+        pin = spec.get("ref") or spec.get("rev")
+        if pin:
+            want, head = _git(got.root, pin), _git(got.root, "HEAD")
+            if want is None:
+                raise Bad(f"XR-DEP-004 {by.name} 的依赖 {name}：{got.root} 里解不出 "
+                          f"ref/rev {pin}")
+            if want != head:
+                raise Bad(f"XR-DEP-004 {by.name} 的依赖 {name}：声明 ref/rev {pin}"
+                          f"（{want[:12]}），检出停在 {head[:12]}")
+        elif br := spec.get("branch"):
+            r_br = subprocess.run(["git", "-C", str(got.root), "rev-parse", "--abbrev-ref", "HEAD"],
+                                  capture_output=True, text=True)
+            if r_br.returncode == 0 and r_br.stdout.strip() not in (br, "HEAD"):
+                raise Bad(f"XR-DEP-004 {by.name} 的依赖 {name}：声明 branch {br}，"
+                          f"检出停在 {r_br.stdout.strip()}")
         return got
     got = index.get(name)
     if got is None:
@@ -160,12 +174,16 @@ def resolve_deps(top: Pkg, index: dict[str, Pkg],
     """
     out: dict[str, Pkg] = {top.name: top}
     seen_req: dict[str, tuple[str, str]] = {}
+    patches = dict(top.ip.get("patch") or {})
     stack = [top]
 
     def want(by: Pkg, name: str, req: str, spec: dict | None = None):
-        got = locate(by, name, spec or {}, index)
+        eff_spec = patches.get(name, spec or {})
+        if isinstance(eff_spec, str):
+            eff_spec = {"path": eff_spec}
+        got = locate(by, name, eff_spec, index, patches=patches)
         if sources is not None and name not in sources:
-            sources[name] = dict(spec or {})
+            sources[name] = dict(eff_spec)
         if not satisfies(got.ip["version"], req):
             raise Bad(f"{by.name} 要 {name} {req}，但找到的是 {got.ip['version']}")
         if name in seen_req:
@@ -198,15 +216,32 @@ def make_lock(top: Pkg, resolved: dict[str, Pkg], root: pathlib.Path,
     for name in sorted(resolved):
         p = resolved[name]
         spec = (sources or {}).get(name) or {}
-        if spec.get("git"):
-            src = {"git": spec["git"], "rev": spec["rev"]}
+        if spec.get("repo"):
+            src = {"repo": spec["repo"]}
+            if spec.get("branch"):
+                src["branch"] = spec["branch"]
+            if spec.get("ref"):
+                src["ref"] = spec["ref"]
+        elif spec.get("git"):
+            src = {"git": spec["git"], "rev": spec.get("rev") or spec.get("ref")}
         else:
             try:
                 src = {"path": str(p.root.relative_to(root))}
             except ValueError:
                 src = {"path": str(p.root)}
-        pkgs.append({"name": name, "version": p.ip["version"],
-                     "kind": p.kind, "source": src, "digest": digest(p)})
+        entry: dict = {"name": name, "version": p.ip["version"],
+                       "kind": p.kind, "source": src, "digest": digest(p)}
+        if p.foreign_emit() is not None:
+            from .sources import order_sv
+            rtl_files = sorted(
+                f for d in ("hwsrc", "rtl", "src") if (p.root / d).is_dir()
+                for f in (p.root / d).rglob("*")
+                if f.is_file() and f.suffix in (".v", ".sv")
+            )
+            if rtl_files:
+                ordered = order_sv(rtl_files)
+                entry["rtl_order"] = [str(f.relative_to(p.root)) for f in ordered]
+        pkgs.append(entry)
     return {"xirang-lock": LOCK_VERSION, "top": top.name, "packages": pkgs}
 
 

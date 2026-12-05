@@ -252,7 +252,7 @@ class Pkg:
         if extra := have - want:
             raise Bad(f"{self.path}: lang 写的是 {langs}，树上却有 {sorted(extra)} "
                       f"的源码——要么改 lang，要么改源码")
-        if miss := want - have:
+        if len(langs) == 1 and (miss := want - have):
             raise Bad(f"{self.path}: lang 写的是 {langs}，树上一个 {sorted(miss)} "
                       f"的源码都没有")
 
@@ -332,6 +332,7 @@ class Pkg:
         self._check_targets()
         self._check_upstream()
         self._check_plugins_and_hooks()
+        self._check_v03_keys()
         self.asic()
 
         # 检查号与级别写错了要当场报：写错一个号，那道门禁的覆盖就静默失效
@@ -970,6 +971,49 @@ class Pkg:
                 if item.get("task") and item["task"] not in tasks:
                     raise Bad(f"XR-PLUG-003 {self.path}: hooks.{ev} 指向不存在的任务 "
                               f"{item['task']!r}")
+
+    def _check_v03_keys(self) -> None:
+        """校验 v0.3 新增装配与依赖键：exports / segments / links / patch。"""
+        ip = self.ip
+        insts = {s.get("name") for s in (ip.get("instances") or []) if isinstance(s, dict)}
+        if (exp := ip.get("exports")) is not None:
+            if not isinstance(exp, (list, dict)):
+                raise Bad(f"{self.path}: exports 应是列表或映射")
+            items = exp if isinstance(exp, list) else (exp.get("pins") or [])
+            if isinstance(exp, dict):
+                if bad := set(exp) - {"pins", "tie", "unused"}:
+                    raise Bad(f"{self.path}: exports 有不认识的键 {sorted(bad)}")
+            for idx, item in enumerate(items):
+                if isinstance(item, str):
+                    continue
+                if not isinstance(item, dict) or "from" not in item:
+                    raise Bad(f"{self.path}: exports[{idx}] 需写引脚引用或带 from 的映射")
+                if bad := set(item) - {"from", "as", "remap", "when", "desc"}:
+                    raise Bad(f"{self.path}: exports[{idx}] 有不认识的键 {sorted(bad)}")
+                if "remap" in item and not isinstance(item["remap"], dict):
+                    raise Bad(f"{self.path}: exports[{idx}].remap 应是「原信号 -> 新信号」映射")
+        if (segs := ip.get("segments")) is not None:
+            if not isinstance(segs, dict) or not segs:
+                raise Bad(f"{self.path}: segments 应是非空「段名 -> 段配置」映射")
+            for sname, sspec in segs.items():
+                if not isinstance(sspec, dict):
+                    raise Bad(f"{self.path}: segments.{sname} 应是映射")
+                if bad := set(sspec) - {"bus", "clock", "aw", "dw", "instances", "parent"}:
+                    raise Bad(f"{self.path}: segments.{sname} 有不认识的键 {sorted(bad)}")
+                for iname in sspec.get("instances") or []:
+                    if insts and iname not in insts:
+                        raise Bad(f"{self.path}: segments.{sname} 引用了不存在的实例 {iname}")
+        if (lnks := ip.get("links")) is not None:
+            if not isinstance(lnks, list):
+                raise Bad(f"{self.path}: links 应是列表")
+            for idx, lnk in enumerate(lnks):
+                if not isinstance(lnk, dict) or "from" not in lnk or "to" not in lnk:
+                    raise Bad(f"{self.path}: links[{idx}] 需写 from 与 to")
+                if bad := set(lnk) - {"from", "to", "kind", "cdc", "width", "bridge", "desc"}:
+                    raise Bad(f"{self.path}: links[{idx}] 有不认识的键 {sorted(bad)}")
+        if (pat := ip.get("patch")) is not None:
+            if not isinstance(pat, dict):
+                raise Bad(f"{self.path}: patch 应是「包名 -> 来源覆盖」映射")
 
     def plugins(self) -> list:
         return list(self.ip.get("plugins") or [])

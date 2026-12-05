@@ -19,7 +19,7 @@ from xirang_core import diag, ext
 from xirang_core.manifest import GEN_HW, GEN_SW, Bad, Pkg
 from xirang_core.model import Resolved
 from xirang_gen import foreign, frame
-from xirang_gen.assemble import addr_map, assemble
+from xirang_gen.assemble import addr_map, assemble_bundle
 from xirang_gen.regmap import generate as gen_regmap
 from xirang_out import prov
 from xirang_out.doc import to_doc
@@ -43,7 +43,10 @@ def core_asm(res: Resolved, pkgs: dict[str, Pkg], out: pathlib.Path, extra=()) -
         if pkgs[name].regmap:
             gen_regmap(pkgs[name], out / GEN_HW, out / GEN_SW)
     top = _mod(res.top)
-    (out / GEN_HW / f"{top}Pkg.bsv").write_text(assemble(res, pkgs, top), encoding="utf-8")
+    asm_bsv, extra_bsv, foreign_rtl = assemble_bundle(res, pkgs, top)
+    (out / GEN_HW / f"{top}Pkg.bsv").write_text(asm_bsv, encoding="utf-8")
+    for fname, content in extra_bsv.items():
+        (out / GEN_HW / fname).write_text(content, encoding="utf-8")
     (out / "addr_map.md").write_text(addr_map(res), encoding="utf-8")
     src = []
     for p in [pkgs[n] for n in sorted({i.of for _, i in res.walk()})] + list(pkgs.values()):
@@ -53,7 +56,11 @@ def core_asm(res: Resolved, pkgs: dict[str, Pkg], out: pathlib.Path, extra=()) -
     rtl = ecc.rtl(out, f"mk{top}", src + list(extra), GEN_HW)
     if rtl is None:
         raise Bad(f"bsc 没把 mk{top} 编出来")
-    return {"files": sorted(rtl.glob("*.v")), "top": f"mk{top}", "clock": "clk",
+    v_files = sorted(rtl.glob("*.v"))
+    for f in foreign_rtl:
+        if f not in v_files:
+            v_files.append(f)
+    return {"files": v_files, "top": f"mk{top}", "clock": "clk",
             "reset": "rst_n", "low": True, "params": {}, "defines": list(BSC_DEFINES),
             "includes": [], "root": None, "libdirs": []}
 
@@ -197,7 +204,15 @@ def run(pkg: Pkg, res: Resolved, pkgs: dict[str, Pkg], out: pathlib.Path,
         mods = back.check(v, top, prefix)
     except ToolError as ex:
         raise Bad(f"XR-ASIC-005 {ex}") from None
-    doc["rtl"] = {"file": v.name, "modules": len(mods), "bytes": v.stat().st_size}
+    ignore_dangling = set(spec["tie"].keys()) | set(spec["unused"])
+    dangling = back.dangling_inputs(text, top, ignore=ignore_dangling)
+    if dangling:
+        layers = diag.collect_layers(pkg, ws=ws)
+        lv, _ = diag.resolve("XR-WIRE-003", layers)
+        if diag.blocks(lv):
+            raise Bad(f"XR-WIRE-003 展平后存在悬空输入端口：{dangling[:6]}")
+    doc["rtl"] = {"file": v.name, "modules": len(mods), "bytes": v.stat().st_size,
+                  **({"dangling_inputs": dangling} if dangling else {})}
 
     doc["config"] = config_rows(res)
     doc["resolved"] = to_doc(res)
