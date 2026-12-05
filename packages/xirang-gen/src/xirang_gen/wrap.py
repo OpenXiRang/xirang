@@ -46,7 +46,9 @@ def bus_pins_type(pins: str, aw: int, dw: int, bus_name: str = "") -> str:
 def _lit(v) -> str:
     if isinstance(v, bool):
         return "True" if v else "False"
-    return str(v)
+    if isinstance(v, int):
+        return str(v)
+    return f'"{v}"'
 
 
 def flat_emit(pkg: Pkg) -> dict | None:
