@@ -19,7 +19,37 @@ def _val(v) -> str:
     return f' = "{v}"'
 
 
-def _node(d, lines: list[str], ind: str, cpu_reg: int | None = None) -> None:
+def _irq_map(ctx: Ctx) -> tuple[str | None, dict[str, list[int]]]:
+    """从顶层装配的 `connect:` / `links:` 提取结构化中断路由 `(plic_label, dev -> [irq_id])`。"""
+    top = ctx.pkgs.get(ctx.res.top)
+    if top is None:
+        return None, {}
+    devs = devices(ctx)
+    plic = next((d for d in devs if d.of == "plic" or "plic" in (d.dt.get("compatible") or [])), None)
+    if plic is None:
+        return None, {}
+    routes: dict[str, list[int]] = {}
+    for entry in (top.ip.get("connect") or []) + (top.ip.get("links") or []):
+        if not isinstance(entry, dict):
+            continue
+        frm = str(entry.get("from", ""))
+        to = str(entry.get("to", ""))
+        if not to.startswith(f"{plic.name}."):
+            continue
+        src_inst = frm.split(".", 1)[0]
+        irq_id = entry.get("irq")
+        if irq_id is None and "[" in to and "]" in to:
+            try:
+                irq_id = int(to.split("[", 1)[1].split("]", 1)[0], 0)
+            except ValueError:
+                irq_id = None
+        if isinstance(irq_id, int):
+            routes.setdefault(src_inst, []).append(irq_id)
+    return ident(plic.name), routes
+
+
+def _node(d, lines: list[str], ind: str, cpu_reg: int | None = None,
+          plic_label: str | None = None, irqs: list[int] | None = None) -> None:
     name = d.dt.get("node", d.of)
     unit = cpu_reg if cpu_reg is not None else d.addr
     compat = [f"tape-out,{d.of}", *(d.dt.get("compatible") or [])]
@@ -31,6 +61,11 @@ def _node(d, lines: list[str], ind: str, cpu_reg: int | None = None) -> None:
         lines += [f'{ind}\tdevice_type = "cpu";', f"{ind}\treg = <{cpu_reg}>;"]
     elif d.addr is not None:
         lines.append(f"{ind}\treg = <{d.addr:#x} {d.size:#x}>;")
+    if plic_label and label == plic_label:
+        lines += [f"{ind}\tinterrupt-controller;", f"{ind}\t#interrupt-cells = <1>;"]
+    if plic_label and irqs:
+        lines.append(f"{ind}\tinterrupt-parent = <&{plic_label}>;")
+        lines.append(f"{ind}\tinterrupts = <{' '.join(str(x) for x in irqs)}>;")
     for k, v in props(d.dt, d.knobs):
         lines.append(f"{ind}\t{k}{_val(v)};")
     # 属性必须写在子节点前面，dtc 否则拒收
@@ -47,10 +82,11 @@ def _node(d, lines: list[str], ind: str, cpu_reg: int | None = None) -> None:
 @target(name="dts", ext=".dts", desc="设备树源，dtc 编成 .dtb 给 Linux")
 def to_dts(ctx: Ctx) -> str:
     devs = devices(ctx)
+    plic_label, irq_routes = _irq_map(ctx)
     cpus = [d for d in devs if d.dt.get("node") == "cpu"]
     mems = [d for d in devs if d.dt.get("node") == "memory" and d.addr is not None]
     rest = [d for d in devs if d not in cpus and d not in mems and d.addr is not None]
-    L = ["// 由 xirang 生成，勿手改。导的是已解出的那一份配置；中断本版不导", "/dts-v1/;", "",
+    L = ["// 由 xirang 生成，勿手改。导的是已解出的那一份配置", "/dts-v1/;", "",
          "/ {", "\t#address-cells = <1>;", "\t#size-cells = <1>;",
          f'\tcompatible = "tape-out,{ctx.res.top}";', f'\tmodel = "Tape-Out {ctx.res.top}";', ""]
     if cpus:
@@ -65,7 +101,7 @@ def to_dts(ctx: Ctx) -> str:
         L += ["\tsoc {", "\t\t#address-cells = <1>;", "\t\t#size-cells = <1>;",
               '\t\tcompatible = "simple-bus";', "\t\tranges;"]
         for d in sorted(rest, key=lambda x: x.addr or 0):
-            _node(d, L, "\t\t")
+            _node(d, L, "\t\t", plic_label=plic_label, irqs=irq_routes.get(d.name))
         L += ["\t};"]
     L += ["};", ""]
     return "\n".join(L)

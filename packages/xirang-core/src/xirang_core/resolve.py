@@ -123,7 +123,8 @@ def _apply_constraints(pkg: Pkg, knobs, vals):
 
 def resolve_pkg(pkg: Pkg, overrides: dict, override_origin: str,
                 pdk: dict | None = None, cli: dict | None = None,
-                ws=None, inherit: dict | None = None) -> dict[str, Value]:
+                ws=None, inherit: dict | None = None,
+                fragment: dict | None = None) -> dict[str, Value]:
     """ws 只按鸭子类型收：要 knobs(包名) 与 origin(键)。core 不认识工作区那个包，
     认识了层次就倒过来了。"""
     knobs = pkg.knobs()
@@ -146,6 +147,8 @@ def resolve_pkg(pkg: Pkg, overrides: dict, override_origin: str,
     if ws:
         c.offer("workspace", ws.knobs(pkg.name),
                 lambda k: ws.origin(f"{pkg.name}.{k}"))
+    if fragment:
+        c.offer("fragment", fragment, lambda k: "<fragment>")
     # 5 instance
     c.offer("instance", overrides, lambda k: override_origin)
     # 6 cli
@@ -184,7 +187,8 @@ def _find_pkg(name: str, search: list[pathlib.Path]) -> Pkg:
 
 def resolve(top: str, search: list[pathlib.Path],
             pdk: dict | None = None, cli: dict | None = None,
-            ws=None, over: dict | None = None, over_from: str = "<覆盖>") -> Resolved:
+            ws=None, over: dict | None = None, over_from: str = "<覆盖>",
+            fragments: tuple[str, ...] | list[str] = ()) -> Resolved:
     """解出一颗装配。
 
     `over` 是从根往下的点号键覆盖（`{"cpu.mul": False}`），像写在根之上的
@@ -193,6 +197,19 @@ def resolve(top: str, search: list[pathlib.Path],
     root = _find_pkg(top, search)
     bus = root.ip.get("bus", "apb4")
     seed = root.chip()
+    frag_pool = {}
+    if ws is not None:
+        frag_pool.update(getattr(ws, "fragments", {}) or {})
+    frag_pool.update(root.fragments())
+    frag_flat: dict[str, tuple[object, str]] = {}
+    for fname in fragments or ():
+        if fname not in frag_pool:
+            raise Bad(f"找不到配置片段 {fname!r}")
+        for fk, fv in frag_pool[fname].items():
+            if fk.startswith("chip."):
+                seed[fk[5:]] = fv
+            else:
+                frag_flat[fk] = (fv, f"fragment:{fname}")
     for k, v in (cli or {}).items():
         if k.startswith("chip."):
             seed[k[5:]] = v
@@ -203,8 +220,14 @@ def resolve(top: str, search: list[pathlib.Path],
         # 叶子当成「只有一个实例的装配」。不这么做，面板与四个导出对单个 IP
         # 全都打不开——而第三方要的正是单个 IP，不是整颗 SoC。
         # 叶子不进地址图（addr 留空）：它还没有被放到任何一张地址空间里。
+        leaf_frag = {}
+        for fk, fv in frag_flat.items():
+            if "." not in fk:
+                leaf_frag[fk] = fv
+            elif fk.startswith(f"{root.name}."):
+                leaf_frag[fk.partition(".")[2]] = fv
         vals = resolve_pkg(root, {}, f"{root.path} (default)", pdk, cli, ws,
-                            inherit=seed)
+                            inherit=seed, fragment=leaf_frag)
         return Resolved(top=top, bus=bus,
                         instances=[Instance(name=top, of=top, values=vals, bus=bus)])
 
@@ -224,9 +247,10 @@ def resolve(top: str, search: list[pathlib.Path],
         return own, desc
 
     def build(pkg: Pkg, depth: int, inherited: dict | None = None,
-              flow: dict | None = None) -> list[Instance]:
+              flow: dict | None = None, frag_in: dict | None = None) -> list[Instance]:
         out = []
         inherited = inherited or {}
+        frag_in = frag_in or {}
         flow = flow if flow is not None else seed
         names = {s.get("name") for s in pkg.ip.get("instances", []) or []}
         if stray := sorted(set(inherited) - names):
@@ -246,7 +270,9 @@ def resolve(top: str, search: list[pathlib.Path],
             for k, v in anc_desc.items():
                 desc.setdefault(k, {}).update(v)
             own.update(anc_own)
-            vals = resolve_pkg(sub, own, origin, pdk, cli, ws, inherit=flow)
+            frag_own, frag_desc = _split(frag_in.get(spec["name"], {}), "<fragment>")
+            vals = resolve_pkg(sub, own, origin, pdk, cli, ws, inherit=flow,
+                               fragment=frag_own)
             # 没有控制口的实例（核）不进地址图。它的 regmap 描述的是自己的
             # CSR 空间，跟片上地址空间没有关系——照搬那个 base 会让两个核
             # 「重叠」在 0 地址上。
@@ -272,9 +298,9 @@ def resolve(top: str, search: list[pathlib.Path],
                 down.update({k: vals[k].value for k in sub.inherits()
                              if k in vals})
                 down["__from__"] = spec["name"]
-                inst.children = build(sub, depth + 1, desc, down)
-            elif desc:
-                raise Bad(f"{spec['name']} 不是装配，配不了后代：{sorted(desc)}")
+                inst.children = build(sub, depth + 1, desc, down, frag_desc)
+            elif desc or frag_desc:
+                raise Bad(f"{spec['name']} 不是装配，配不了后代：{sorted(set(desc) | set(frag_desc))}")
             out.append(inst)
         return out
 
@@ -284,7 +310,13 @@ def resolve(top: str, search: list[pathlib.Path],
         if not dot:
             raise Bad(f"{top}：覆盖 {k} 要写成 实例.旋钮")
         top_down.setdefault(head, {})[rest] = (v, over_from)
-    insts = build(root, 0, top_down)
+    frag_down: dict = {}
+    for k, v in frag_flat.items():
+        head, dot, rest = k.partition(".")
+        if not dot:
+            raise Bad(f"{top}：片段覆盖 {k} 要写成 实例.旋钮")
+        frag_down.setdefault(head, {})[rest] = v
+    insts = build(root, 0, top_down, frag_in=frag_down)
     _check_addr(insts)
     _check_guards(root, insts, search)
     return Resolved(top=top, bus=bus, instances=insts)

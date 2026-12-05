@@ -15,7 +15,7 @@ from xirang_core.manifest import Bad, Loc, Pkg, load, where
 
 NAME = "workspace.yaml"
 TOP_KEYS = {"xirang-workspace", "members", "defaults", "diagnostics",
-            "plugins", "hooks", "patch", "__path__"}
+            "plugins", "hooks", "patch", "fragments", "__path__"}
 VERSION = 1
 
 
@@ -29,6 +29,7 @@ class Workspace:
     plugins: list
     hooks_map: dict
     patch: dict
+    fragments: dict
 
     @property
     def path(self) -> str:
@@ -90,9 +91,12 @@ def read(root: pathlib.Path) -> Workspace:
     patch = doc.get("patch") or {}
     if not isinstance(patch, dict):
         raise Bad(f"{root / NAME}: patch 应是映射")
+    frags = doc.get("fragments") or {}
+    if not isinstance(frags, dict) or any(not isinstance(v, dict) for v in frags.values()):
+        raise Bad(f"{root / NAME}: fragments 应是「片段名 -> 旋钮映射」")
     return Workspace(root=root, members=members, defaults=dict(defaults), doc=doc,
                      diagnostics=dict(over), plugins=list(pls), hooks_map=dict(hks),
-                     patch=dict(patch))
+                     patch=dict(patch), fragments={k: dict(v) for k, v in frags.items()})
 
 
 def find(roots: list[pathlib.Path]) -> Workspace | None:

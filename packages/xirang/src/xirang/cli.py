@@ -74,9 +74,14 @@ def _resolve(args) -> tuple[Resolved, dict[str, Pkg]]:
         k, _, v = kv.partition("=")
         cli[k] = yaml.safe_load(v)
     ws = wsman.find(search)
-    res = resolve(args.top, search, cli=cli, ws=ws)
+    frags = tuple(getattr(args, "fragment", None) or ())
+    res = resolve(args.top, search, cli=cli, ws=ws, fragments=frags)
     pkgs = find.load_all(search)
     _load_pkg_plugins(pkgs.get(res.top))
+    if getattr(args, "import_file", None):
+        kconf.read_any(args.import_file, res, pkgs)
+    if getattr(args, "preset", None):
+        kconf.apply_preset(res, pkgs, args.preset)
     annotate(res, pkgs, lenient=True)
     # 库包也要查。原来只查作为实例出现的包，于是 hwcore 与 amba 改了源码
     # 也没人报警——而它们是全库踩着的那一层，改一行影响每一个 IP。
@@ -90,11 +95,68 @@ def _resolve(args) -> tuple[Resolved, dict[str, Pkg]]:
 
 # ---------------------------------------------------------------- config
 
+def _config_json(res: Resolved) -> str:
+    doc = {
+        "top": res.top,
+        "bus": res.bus,
+        "area_um2": res.area_um2,
+        "unpriced": list(res.unpriced),
+        "instances": [
+            {
+                "name": inst.name,
+                "of": inst.of,
+                "addr": inst.addr,
+                "size": inst.size,
+                "area_um2": inst.area_um2,
+                "knobs": {
+                    k: {
+                        "value": v.value,
+                        "layer": v.layer,
+                        "origin": v.winner.origin,
+                        "forced_by": v.forced_by,
+                        "area_um2": v.area_um2,
+                        "shadowed": [
+                            {"layer": c.layer, "value": c.value, "origin": c.origin}
+                            for c in v.shadowed
+                        ],
+                    }
+                    for k, v in inst.values.items()
+                },
+            }
+            for _, inst in res.walk()
+        ],
+    }
+    return json.dumps(doc, ensure_ascii=False, indent=2)
+
+
 def cmd_config(args) -> int:
     res, pkgs = _resolve(args)
     if args.why:
         ws = wsman.find(find.roots(args.path))
         return _why(res, pkgs, args.why, ws=ws)
+    if getattr(args, "olddefconfig", None):
+        res, added, dropped = kconf.olddefconfig(args.olddefconfig, res, pkgs)
+        annotate(res, pkgs, lenient=True)
+        for k in added:
+            print(f"# +新增默认: {k}", file=sys.stderr)
+        for k in dropped:
+            print(f"# -已废弃项: {k}", file=sys.stderr)
+        out = yaml.safe_dump(to_doc(res), sort_keys=False, allow_unicode=True)
+        if getattr(args, "out", None):
+            pathlib.Path(args.out).write_text(out, encoding="utf-8")
+        else:
+            sys.stdout.write(out)
+        return 0
+    if getattr(args, "savedefconfig", False):
+        out = yaml.safe_dump(kconf.savedefconfig(res, pkgs), sort_keys=False, allow_unicode=True)
+        if getattr(args, "out", None):
+            pathlib.Path(args.out).write_text(out, encoding="utf-8")
+        else:
+            sys.stdout.write(out)
+        return 0
+    if getattr(args, "json", False):
+        print(_config_json(res))
+        return 0
     top = pkgs.get(res.top)
     bus = "" if top is not None and top.foreign_emit() is not None else f"  bus={res.bus}"
     miss = sorted(set(res.unpriced))
@@ -842,11 +904,20 @@ def main(argv=None) -> int:
     def common(p):
         p.add_argument("top")
         p.add_argument("-s", "--set", action="append", help="覆盖旋钮，如 -s numPins=8")
+        p.add_argument("--fragment", action="append", default=[],
+                       help="应用配置片段，可多次给")
         p.add_argument("--flist", action="append", default=[],
                        help="黑盒的 Flist，追加在清单条目之后，可多次给")
 
     c = sub.add_parser("config", help="computed 面板")
-    common(c); c.add_argument("--why", help="一条旋钮或一道检查的来历，如 gpio0.numPins、XR-AREA-003")
+    common(c)
+    c.add_argument("--why", help="一条旋钮或一道检查的来历，如 gpio0.numPins、XR-AREA-003")
+    c.add_argument("--json", action="store_true", help="机器可读 JSON 面板")
+    c.add_argument("--import", dest="import_file", help="导入 .config / VX_config.toml / resolved.yaml")
+    c.add_argument("--savedefconfig", action="store_true", help="导出相对默认值的最小差异配置")
+    c.add_argument("--olddefconfig", help="迁移旧配置文件并补齐新增旋钮默认值")
+    c.add_argument("--preset", choices=["alldef", "allyes", "allno"], help="按 kconfig 预设求解")
+    c.add_argument("-o", "--out", help="输出文件路径（配合 --savedefconfig / --olddefconfig）")
     c.set_defaults(fn=cmd_config)
 
     doc = sub.add_parser("doctor", help="外部工具在不在、哪个版本")
@@ -902,6 +973,8 @@ def main(argv=None) -> int:
     e.add_argument("top", nargs="?")
     e.add_argument("-s", "--set", action="append",
                    help="覆盖旋钮，如 -s numPins=8")
+    e.add_argument("--fragment", action="append", default=[],
+                   help="应用配置片段，可多次给")
     e.add_argument("-o", "--out")
     e.add_argument("-f", "--format",
                    help="导出目标。别人的格式一律是导出目标，不在执行路径上")

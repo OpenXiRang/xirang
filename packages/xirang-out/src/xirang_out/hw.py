@@ -1,0 +1,259 @@
+"""硬件情况导出矩阵：SVG 框图、KiCad 符号、ECOS 焊盘需求 CSV、硬件清单 SBOM 与智能体 Skill。
+
+所有导出目标共享同一份 `Resolved` 解析模型与确定性参考引脚编号（`pinout_of`），
+并在 `pinout.from:` 提供 ECOS `pad-ring.json` 或 `pinout.yaml` 时自动覆盖。
+"""
+import csv
+import html
+import io
+import json
+import pathlib
+import yaml
+
+from xirang_core.manifest import Bad
+
+from .chip import devices
+from .doc import to_doc
+from .target import Ctx, target
+from .view import endpoints
+
+
+def _load_pinout_override(ctx: Ctx) -> tuple[dict[str, dict], str]:
+    """读取 `pinout.from:`（ECOS pad-ring.json 或 pinout.yaml），返回 net -> 条目。"""
+    top = ctx.pkgs.get(ctx.res.top)
+    po = top.pinout() if top else {}
+    src = po.get("from")
+    if not src:
+        return {}, "Reference pinout (deterministic)"
+    p = pathlib.Path(src)
+    if not p.is_absolute() and top is not None:
+        p = (top.root / p).resolve()
+    if not p.is_file():
+        raise Bad(f"找不到 pinout.from 文件：{p}")
+    if p.suffix.lower() == ".json":
+        data = json.loads(p.read_text(encoding="utf-8"))
+        pads = data.get("pads") if isinstance(data, dict) else data
+        out = {}
+        for pad in pads or []:
+            net = pad.get("net")
+            if net:
+                out[net] = {
+                    "pin": str(pad.get("pinNumber") or pad.get("padNumber") or ""),
+                    "pad_number": pad.get("padNumber"),
+                    "pad_cell": pad.get("padCell") or "",
+                    "direction": pad.get("direction") or "",
+                    "type": pad.get("type") or "signal",
+                }
+        return out, f"{p.name}"
+    data = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
+    out = {}
+    for net, pin in data.items():
+        out[str(net)] = {"pin": str(pin), "pad_cell": "", "direction": "", "type": "signal"}
+    return out, f"{p.name}"
+
+
+def pinout_of(ctx: Ctx) -> tuple[list[dict], str]:
+    """生成确定性参考引脚表，或在存在 `pinout.from:` 时覆盖管脚号与焊盘单元。"""
+    overrides, source = _load_pinout_override(ctx)
+    rows: list[dict] = [
+        {"pin": "1", "net": "clk", "ip": "system", "direction": "input",
+         "pad_cell": "tc_io_xtl_pad", "kind": "clock", "note": "system clock"},
+        {"pin": "2", "net": "rst_n", "ip": "system", "direction": "input",
+         "pad_cell": "tc_io_in_pad", "kind": "reset", "note": "active-low reset"},
+    ]
+    next_pin = 3
+    for _, inst in ctx.res.walk():
+        pkg = ctx.pkgs.get(inst.of)
+        if pkg is None:
+            continue
+        for ep_name, shape, note in endpoints(pkg):
+            if shape == "txn/manager":
+                continue
+            net = f"{inst.name}_{ep_name}" if len(ctx.res.instances) > 1 else ep_name
+            direction = "output" if shape.startswith("event/") else "bidirectional"
+            pad_cell = "tc_io_out_pad" if direction == "output" else "tc_io_inout_pad"
+            ov = overrides.get(net)
+            pin_no = ov["pin"] if ov and ov.get("pin") else str(next_pin)
+            if not ov or not ov.get("pin"):
+                next_pin += 1
+            rows.append({
+                "pin": pin_no,
+                "net": net,
+                "ip": inst.name,
+                "direction": (ov or {}).get("direction") or direction,
+                "pad_cell": (ov or {}).get("pad_cell") or pad_cell,
+                "kind": shape,
+                "note": note,
+            })
+    for pwr_net, pwr_type in (("VDD", "power"), ("VSS", "ground"), ("VDDIO", "power"), ("VSSIO", "ground")):
+        ov = overrides.get(pwr_net)
+        pin_no = ov["pin"] if ov and ov.get("pin") else str(next_pin)
+        if not ov or not ov.get("pin"):
+            next_pin += 1
+        rows.append({
+            "pin": pin_no,
+            "net": pwr_net,
+            "ip": "power",
+            "direction": pwr_type,
+            "pad_cell": f"tc_io_{pwr_type}_pad",
+            "kind": pwr_type,
+            "note": pwr_type,
+        })
+    return rows, source
+
+
+@target(name="svg", ext=".svg", desc="实例级框图与连线拓扑 SVG")
+def to_svg(ctx: Ctx) -> str:
+    devs = devices(ctx)
+    n = max(1, len(devs))
+    box_w, box_h, gap = 220, 96, 28
+    cols = min(3, n)
+    rows_n = (n + cols - 1) // cols
+    width = 40 + cols * (box_w + gap)
+    height = 96 + rows_n * (box_h + gap)
+    L = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">',
+        '  <style>',
+        '    .bg { fill: #edefea; }',
+        '    .hdr { font: 700 16px sans-serif; fill: #141917; }',
+        '    .sub { font: 400 12px monospace; fill: #4e6b63; }',
+        '    .card { fill: #ffffff; stroke: #4e6b63; stroke-width: 1.5; rx: 8; }',
+        '    .name { font: 700 13px sans-serif; fill: #141917; }',
+        '    .meta { font: 400 11px monospace; fill: #374151; }',
+        '  </style>',
+        f'  <rect class="bg" width="{width}" height="{height}"/>',
+        f'  <text class="hdr" x="24" y="34">{html.escape(ctx.res.top)} · bus={html.escape(ctx.res.bus)}</text>',
+        f'  <text class="sub" x="24" y="54">instances={len(devs)} area={ctx.res.area_um2:,.2f} um2</text>',
+    ]
+    for idx, d in enumerate(devs):
+        c, r = idx % cols, idx // cols
+        x = 24 + c * (box_w + gap)
+        y = 76 + r * (box_h + gap)
+        addr = f"{d.addr:#010x}" if d.addr is not None else "-"
+        L += [
+            f'  <rect class="card" x="{x}" y="{y}" width="{box_w}" height="{box_h}" rx="8"/>',
+            f'  <text class="name" x="{x + 12}" y="{y + 24}">{html.escape(d.name)} : {html.escape(d.of)}</text>',
+            f'  <text class="meta" x="{x + 12}" y="{y + 46}">addr: {addr}  size: {d.size:#x}</text>',
+            f'  <text class="meta" x="{x + 12}" y="{y + 66}">knobs: {len(d.knobs)}</text>',
+        ]
+    L.append("</svg>")
+    return "\n".join(L) + "\n"
+
+
+@target(name="kicad", ext=".kicad_sym", desc="KiCad 8+ 原理图符号（可导入嘉立创专业版）")
+def to_kicad(ctx: Ctx) -> str:
+    pins, source = pinout_of(ctx)
+    left = [p for p in pins if p["direction"] in ("input", "clock", "power")]
+    right = [p for p in pins if p not in left]
+    rows = max(len(left), len(right), 1)
+    half_h = (rows + 1) * 2.54
+    half_w = 15.24
+    sym = ctx.res.top.replace(" ", "_")
+
+    def _pin_sexpr(p: dict, x: float, y: float, angle: int) -> str:
+        k_map = {"input": "input", "output": "output", "bidirectional": "bidirectional",
+                 "power": "power_in", "ground": "power_in", "clock": "input"}
+        etype = k_map.get(p["direction"], "passive")
+        return (
+            f'      (pin {etype} line (at {x:.2f} {y:.2f} {angle}) (length 5.08)\n'
+            f'        (name "{p["net"]}" (effects (font (size 1.27 1.27))))\n'
+            f'        (number "{p["pin"]}" (effects (font (size 1.27 1.27)))))'
+        )
+
+    pin_lines = []
+    for i, p in enumerate(left):
+        y = half_h - (i + 1) * 2.54
+        pin_lines.append(_pin_sexpr(p, -half_w - 5.08, y, 0))
+    for i, p in enumerate(right):
+        y = half_h - (i + 1) * 2.54
+        pin_lines.append(_pin_sexpr(p, half_w + 5.08, y, 180))
+
+    return "\n".join([
+        '(kicad_symbol_lib (version 20231120) (generator "xirang")',
+        f'  (symbol "{sym}" (in_bom yes) (on_board yes)',
+        '    (property "Reference" "U" (at 0 2.54 0) (effects (font (size 1.27 1.27))))',
+        f'    (property "Value" "{sym}" (at 0 -2.54 0) (effects (font (size 1.27 1.27))))',
+        f'    (property "Description" "Pinout: {source}" (at 0 -5.08 0) (effects (font (size 1.27 1.27)) hide))',
+        f'    (symbol "{sym}_1_1"',
+        f'      (rectangle (start {-half_w:.2f} {half_h:.2f}) (end {half_w:.2f} {-half_h:.2f})'
+        ' (stroke (width 0.254) (type default)) (fill (type background)))',
+        *pin_lines,
+        '    )',
+        '  )',
+        ')',
+        '',
+    ])
+
+
+@target(name="pads", ext=".csv", desc="ECOS soc-design-workbench 焊盘需求 CSV")
+def to_pads(ctx: Ctx) -> str:
+    pins, _ = pinout_of(ctx)
+    buf = io.StringIO()
+    w = csv.writer(buf, lineterminator="\n")
+    w.writerow(["ip_name", "net_name", "direction", "pad_cell", "note"])
+    for p in pins:
+        w.writerow([p["ip"], p["net"], p["direction"], p["pad_cell"], p["note"]])
+    return buf.getvalue()
+
+
+@target(name="hwinfo", ext=".json", desc="完整硬件情况、地址图、引脚表与物料清单（SBOM）")
+def to_hwinfo(ctx: Ctx) -> str:
+    pins, pin_src = pinout_of(ctx)
+    devs = devices(ctx)
+    pkg_bom = []
+    for name in sorted({i.of for _, i in ctx.res.walk()} | {ctx.res.top}):
+        pk = ctx.pkgs.get(name)
+        if pk is None:
+            continue
+        ident = pk.ip.get("identity") or {}
+        corner = (pk.ip.get("area") or {}).get("corner") or {}
+        pkg_bom.append({
+            "name": pk.name,
+            "version": pk.ip.get("version"),
+            "kind": pk.ip.get("kind"),
+            "maturity": ident.get("maturity"),
+            "license": ident.get("license", "MIT OR Apache-2.0 OR MulanPSL-2.0"),
+            "gen_digest": corner.get("gen_digest"),
+            "pdk": corner.get("pdk"),
+        })
+    doc = {
+        "schema": "xirang-hwinfo/1",
+        "resolved": to_doc(ctx.res),
+        "address_map": [
+            {"name": d.name, "of": d.of, "addr": d.addr, "size": d.size}
+            for d in devs if d.addr is not None
+        ],
+        "pinout": {"source": pin_src, "pins": pins},
+        "sbom": pkg_bom,
+    }
+    return json.dumps(doc, ensure_ascii=False, indent=2) + "\n"
+
+
+@target(name="skill", ext=".md", desc="面向外部智能体的精简硬件接口与构建 Skill")
+def to_skill(ctx: Ctx) -> str:
+    devs = devices(ctx)
+    L = [
+        f"# {ctx.res.top} Hardware Skill",
+        "",
+        f"- Bus: `{ctx.res.bus}`",
+        f"- Total Area: `{ctx.res.area_um2:,.2f} um2`",
+        "",
+        "## Instances & Address Map",
+        "",
+        "| Instance | Package | Base Addr | Size |",
+        "| :--: | :--: | :--: | :--: |",
+    ]
+    for d in devs:
+        addr = f"`{d.addr:#010x}`" if d.addr is not None else "-"
+        size = f"`{d.size:#x}`" if d.size else "-"
+        L.append(f"| `{d.name}` | `{d.of}` | {addr} | {size} |")
+    L += [
+        "",
+        "## Common Commands",
+        "",
+        f"- `ran config {ctx.res.top} --json`",
+        f"- `ran build {ctx.res.top} --plan`",
+        f"- `ran export {ctx.res.top} -f hwinfo`",
+        "",
+    ]
+    return "\n".join(L)

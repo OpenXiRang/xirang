@@ -95,7 +95,7 @@ TOP_KEYS = {*DIR_KEYS,
             "bus", "instances", "connect", "pipe", "test", "diagnostics",
             "targets", "tasks", "guards", "profiles", "chip", "dt", "asic",
             "plugins", "hooks", "exports", "segments", "links", "patch",
-            "__path__"}
+            "fragments", "pinout", "__path__"}
 ASIC_KEYS = {"core", "top", "frame", "mhz", "flow", "util", "skip", "signoff", "clock", "pads", "tie", "unused"}
 # ecc 只许跳过这三步：两道等价比对与时序优化
 ASIC_SKIPS = ("lec", "Timing optimization", "postRouteLec")
@@ -1014,6 +1014,18 @@ class Pkg:
         if (pat := ip.get("patch")) is not None:
             if not isinstance(pat, dict):
                 raise Bad(f"{self.path}: patch 应是「包名 -> 来源覆盖」映射")
+        if (frags := ip.get("fragments")) is not None:
+            if not isinstance(frags, dict) or any(not isinstance(v, dict) for v in frags.values()):
+                raise Bad(f"{self.path}: fragments 应是「片段名 -> 旋钮映射」")
+        if (po := ip.get("pinout")) is not None:
+            if not isinstance(po, dict):
+                raise Bad(f"{self.path}: pinout 应是映射")
+
+    def fragments(self) -> dict[str, dict]:
+        return {k: dict(v) for k, v in (self.ip.get("fragments") or {}).items()}
+
+    def pinout(self) -> dict:
+        return dict(self.ip.get("pinout") or {})
 
     def plugins(self) -> list:
         return list(self.ip.get("plugins") or [])
