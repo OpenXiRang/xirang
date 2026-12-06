@@ -25,7 +25,7 @@ def _irq_map(ctx: Ctx) -> tuple[str | None, dict[str, list[int]]]:
     if top is None:
         return None, {}
     devs = devices(ctx)
-    plic = next((d for d in devs if d.of == "plic" or "plic" in (d.dt.get("compatible") or [])), None)
+    plic = next((d for d in devs if d.of in ("plic", "aplic") or any(k in (d.dt.get("compatible") or []) for k in ("plic", "aplic"))), None)
     if plic is None:
         return None, {}
     routes: dict[str, list[int]] = {}
