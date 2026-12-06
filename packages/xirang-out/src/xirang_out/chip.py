@@ -18,6 +18,11 @@ class Dev:
     knobs: dict
     pkg: object
     dt: dict
+    space: str = "mmio"
+    bar: int | None = None
+    bdf: str | None = None
+    pin_map: dict[str, str] = dataclasses.field(default_factory=dict)
+    pin_modes: tuple[str, ...] = ()
 
 
 def props(dt: dict, knobs: dict) -> list[tuple[str, object]]:
@@ -47,7 +52,14 @@ def devices(ctx: Ctx) -> list[Dev]:
             continue
         knobs = {k: v.value for k, v in i.values.items()}
         dt = p.ip.get("dt") or {}
-        out.append(Dev(i.name, i.of, i.addr, _size(p, dt, knobs, i.size), knobs, p, dt))
+        out.append(Dev(
+            i.name, i.of, i.addr, _size(p, dt, knobs, i.size), knobs, p, dt,
+            space=getattr(i, "space", "mmio"),
+            bar=getattr(i, "bar", None),
+            bdf=getattr(i, "bdf", None),
+            pin_map=dict(getattr(i, "pin_map", {}) or {}),
+            pin_modes=tuple(getattr(i, "pin_modes", []) or ()),
+        ))
     return out
 
 

@@ -53,19 +53,25 @@ def _load_pinout_override(ctx: Ctx) -> tuple[dict[str, dict], str]:
 
 
 def pinout_of(ctx: Ctx) -> tuple[list[dict], str]:
-    """生成确定性参考引脚表，或在存在 `pinout.from:` 时覆盖管脚号与焊盘单元。"""
+    """生成确定性参考引脚表：支持实例级显式 `pins:` 指定、剩余引脚自动自由分配，以及 `pinout.from:` 覆盖。"""
     overrides, source = _load_pinout_override(ctx)
+    used: dict[str, str] = {"1": "clk", "2": "rst_n"}
     rows: list[dict] = [
         {"pin": "1", "net": "clk", "ip": "system", "direction": "input",
-         "pad_cell": "tc_io_xtl_pad", "kind": "clock", "note": "system clock"},
+         "pad_cell": "tc_io_xtl_pad", "kind": "clock", "note": "system clock",
+         "allocation": "system", "modes": []},
         {"pin": "2", "net": "rst_n", "ip": "system", "direction": "input",
-         "pad_cell": "tc_io_in_pad", "kind": "reset", "note": "active-low reset"},
+         "pad_cell": "tc_io_in_pad", "kind": "reset", "note": "active-low reset",
+         "allocation": "system", "modes": []},
     ]
-    next_pin = 3
+
+    pending: list[dict] = []
     for _, inst in ctx.res.walk():
         pkg = ctx.pkgs.get(inst.of)
         if pkg is None:
             continue
+        pmap = getattr(inst, "pin_map", {}) or {}
+        pmodes = list(getattr(inst, "pin_modes", []) or [])
         for ep_name, shape, note in endpoints(pkg):
             if shape == "txn/manager":
                 continue
@@ -73,10 +79,20 @@ def pinout_of(ctx: Ctx) -> tuple[list[dict], str]:
             direction = "output" if shape.startswith("event/") else "bidirectional"
             pad_cell = "tc_io_out_pad" if direction == "output" else "tc_io_inout_pad"
             ov = overrides.get(net)
-            pin_no = ov["pin"] if ov and ov.get("pin") else str(next_pin)
-            if not ov or not ov.get("pin"):
-                next_pin += 1
-            rows.append({
+            exp_pin = pmap.get(ep_name) or pmap.get(net)
+            pin_no = None
+            alloc = "auto"
+            if ov and ov.get("pin"):
+                pin_no = str(ov["pin"])
+                alloc = "imported"
+            elif exp_pin is not None and str(exp_pin).lower() != "auto":
+                pin_no = str(exp_pin)
+                alloc = "explicit"
+            if pin_no is not None:
+                if pin_no in used:
+                    raise Bad(f"XR-PIN-001 物理引脚号 {pin_no} 被多个信号重复占用：{used[pin_no]} 与 {net}")
+                used[pin_no] = net
+            pending.append({
                 "pin": pin_no,
                 "net": net,
                 "ip": inst.name,
@@ -84,13 +100,19 @@ def pinout_of(ctx: Ctx) -> tuple[list[dict], str]:
                 "pad_cell": (ov or {}).get("pad_cell") or pad_cell,
                 "kind": shape,
                 "note": note,
+                "allocation": alloc,
+                "modes": pmodes if shape.startswith("phys/") else [],
             })
+
     for pwr_net, pwr_type in (("VDD", "power"), ("VSS", "ground"), ("VDDIO", "power"), ("VSSIO", "ground")):
         ov = overrides.get(pwr_net)
-        pin_no = ov["pin"] if ov and ov.get("pin") else str(next_pin)
-        if not ov or not ov.get("pin"):
-            next_pin += 1
-        rows.append({
+        pin_no = str(ov["pin"]) if ov and ov.get("pin") else None
+        alloc = "imported" if pin_no is not None else "auto"
+        if pin_no is not None:
+            if pin_no in used:
+                raise Bad(f"XR-PIN-001 物理引脚号 {pin_no} 被多个信号重复占用：{used[pwr_net]} 与 {pwr_net}")
+            used[pin_no] = pwr_net
+        pending.append({
             "pin": pin_no,
             "net": pwr_net,
             "ip": "power",
@@ -98,7 +120,19 @@ def pinout_of(ctx: Ctx) -> tuple[list[dict], str]:
             "pad_cell": f"tc_io_{pwr_type}_pad",
             "kind": pwr_type,
             "note": pwr_type,
+            "allocation": alloc,
+            "modes": [],
         })
+
+    next_pin = 3
+    for row in pending:
+        if row["pin"] is None:
+            while str(next_pin) in used:
+                next_pin += 1
+            row["pin"] = str(next_pin)
+            used[row["pin"]] = row["net"]
+            next_pin += 1
+        rows.append(row)
     return rows, source
 
 
@@ -220,9 +254,13 @@ def to_hwinfo(ctx: Ctx) -> str:
         "schema": "xirang-hwinfo/1",
         "resolved": to_doc(ctx.res),
         "address_map": [
-            {"name": d.name, "of": d.of, "addr": d.addr, "size": d.size}
+            {"name": d.name, "of": d.of, "space": d.space, "addr": d.addr, "size": d.size,
+             **({"bar": d.bar} if d.bar is not None else {}),
+             **({"bdf": d.bdf} if d.bdf else {})}
             for d in devs if d.addr is not None
         ],
+        "address_spaces": sorted({d.space for d in devs if d.addr is not None}),
+        "pin_profiles": {d.name: list(d.pin_modes) for d in devs if d.pin_modes},
         "pinout": {"source": pin_src, "pins": pins},
         "sbom": pkg_bom,
     }

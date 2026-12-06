@@ -11,6 +11,7 @@ import pathlib
 
 from .manifest import Bad, Pkg, where
 from .model import Candidate, Instance, Resolved, Value
+from .profile import expand_pin_profile
 from .when import match_when
 
 
@@ -270,6 +271,19 @@ def resolve(top: str, search: list[pathlib.Path],
             for k, v in anc_desc.items():
                 desc.setdefault(k, {}).update(v)
             own.update(anc_own)
+            pin_modes: list[str] = []
+            raw_prof = own.pop("pinProfile", None)
+            if raw_prof is not None:
+                prof_val = raw_prof[0] if _tagged(raw_prof) else raw_prof
+                masks, pin_modes = expand_pin_profile(prof_val)
+                sub_knobs = sub.knobs()
+                for mk, mv in masks.items():
+                    if mk in sub_knobs:
+                        own.setdefault(mk, (mv, f"{origin} (pinProfile)"))
+                if masks.get("adcMask") and "adc" in sub_knobs:
+                    own.setdefault("adc", (True, f"{origin} (pinProfile)"))
+                if masks.get("dacMask") and "dac" in sub_knobs:
+                    own.setdefault("dac", (True, f"{origin} (pinProfile)"))
             frag_own, frag_desc = _split(frag_in.get(spec["name"], {}), "<fragment>")
             vals = resolve_pkg(sub, own, origin, pdk, cli, ws, inherit=flow,
                                fragment=frag_own)
@@ -288,10 +302,17 @@ def resolve(top: str, search: list[pathlib.Path],
                 if addr is None and sub.regmap:
                     addr = sub.regmap.get("base")
                 size = sub.regmap.get("size") if sub.regmap else None
+            raw_pins = spec.get("pins") or {}
+            pin_map = {str(k): str(v) for k, v in raw_pins.items()} if isinstance(raw_pins, dict) else {}
             inst = Instance(name=spec["name"], of=spec["of"], values=vals,
                             addr=int(str(addr), 0) if addr is not None else None,
                             size=int(str(size), 0) if size is not None else None,
-                            bus=spec.get("bus", bus))
+                            bus=spec.get("bus", bus),
+                            space=str(spec.get("space", "mmio")),
+                            bar=spec.get("bar"),
+                            bdf=spec.get("bdf"),
+                            pin_map=pin_map,
+                            pin_modes=pin_modes)
             if sub.is_assembly:
                 # 这一层解出来的芯片级取值接着往下扩散，就近生效
                 down = dict(flow)
@@ -355,9 +376,14 @@ def _check_guards(root: Pkg, insts: list[Instance], search):
 
 
 def _check_addr(insts: list[Instance]):
-    """地址重叠在展开期报错，不留到仿真。"""
-    spans = [(i.addr, i.addr + (i.size or 0), i.name) for i in insts if i.addr is not None]
-    spans.sort()
-    for (a0, a1, n0), (b0, b1, n1) in zip(spans, spans[1:]):
-        if b0 < a1:
-            raise Bad(f"地址重叠：{n0} [{a0:#x},{a1:#x}) 与 {n1} [{b0:#x},{b1:#x})")
+    """地址重叠按 (space, bar) 在展开期报错，不留到仿真。"""
+    by_space: dict[tuple[str, int | None], list[tuple[int, int, str]]] = {}
+    for i in insts:
+        if i.addr is None:
+            continue
+        by_space.setdefault((i.space, i.bar), []).append((i.addr, i.addr + (i.size or 0), i.name))
+    for (space, _bar), spans in by_space.items():
+        spans.sort()
+        for (a0, a1, n0), (b0, b1, n1) in zip(spans, spans[1:]):
+            if b0 < a1:
+                raise Bad(f"地址重叠（{space}）：{n0} [{a0:#x},{a1:#x}) 与 {n1} [{b0:#x},{b1:#x})")

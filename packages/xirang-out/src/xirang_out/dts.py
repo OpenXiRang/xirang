@@ -66,7 +66,18 @@ def _node(d, lines: list[str], ind: str, cpu_reg: int | None = None,
     if plic_label and irqs:
         lines.append(f"{ind}\tinterrupt-parent = <&{plic_label}>;")
         lines.append(f"{ind}\tinterrupts = <{' '.join(str(x) for x in irqs)}>;")
-    for k, v in props(d.dt, d.knobs):
+    prop_list = props(d.dt, d.knobs)
+    prop_names = {k for k, _ in prop_list}
+    if name == "gpio" or d.of == "gpio":
+        if "gpio-controller" not in prop_names:
+            lines.append(f"{ind}\tgpio-controller;")
+        if "#gpio-cells" not in prop_names:
+            lines.append(f"{ind}\t#gpio-cells = <2>;")
+    if (name == "pwm" or d.of == "pwm") and "#pwm-cells" not in prop_names:
+        lines.append(f"{ind}\t#pwm-cells = <3>;")
+    if d.pin_modes:
+        lines.append(f"{ind}\txirang,pin-modes = " + ", ".join(f'"{m}"' for m in d.pin_modes) + ";")
+    for k, v in prop_list:
         lines.append(f"{ind}\t{k}{_val(v)};")
     # 属性必须写在子节点前面，dtc 否则拒收
     lines.append(f'{ind}\tstatus = "okay";')
@@ -85,23 +96,53 @@ def to_dts(ctx: Ctx) -> str:
     plic_label, irq_routes = _irq_map(ctx)
     cpus = [d for d in devs if d.dt.get("node") == "cpu"]
     mems = [d for d in devs if d.dt.get("node") == "memory" and d.addr is not None]
-    rest = [d for d in devs if d not in cpus and d not in mems and d.addr is not None]
+    mmio = [d for d in devs if d not in cpus and d not in mems and d.addr is not None and d.space == "mmio"]
+    pcie = [d for d in devs if d not in cpus and d not in mems and d.addr is not None and d.space == "pcie"]
+    serial_dev = next((d for d in mmio if d.dt.get("node") == "serial" or d.of == "uart"), None)
     L = ["// 由 xirang 生成，勿手改。导的是已解出的那一份配置", "/dts-v1/;", "",
          "/ {", "\t#address-cells = <1>;", "\t#size-cells = <1>;",
          f'\tcompatible = "tape-out,{ctx.res.top}";', f'\tmodel = "Tape-Out {ctx.res.top}";', ""]
+    if serial_dev is not None:
+        sname = serial_dev.dt.get("node", serial_dev.of)
+        L += ["\tchosen {", f'\t\tstdout-path = "/soc/{sname}@{serial_dev.addr:x}";', "\t};", ""]
     if cpus:
-        L += ["\tcpus {", "\t\t#address-cells = <1>;", "\t\t#size-cells = <0>;"]
+        L += ["\tcpus {", "\t\t#address-cells = <1>;", "\t\t#size-cells = <0>;",
+              "\t\ttimebase-frequency = <10000000>;"]
         for n, d in enumerate(cpus):
             _node(d, L, "\t\t", cpu_reg=n)
         L += ["\t};", ""]
     for d in mems:
         L += [f"\tmemory@{d.addr:x} {{", '\t\tdevice_type = "memory";',
               f"\t\treg = <{d.addr:#x} {d.size:#x}>;", "\t};", ""]
-    if rest:
+    if mmio:
         L += ["\tsoc {", "\t\t#address-cells = <1>;", "\t\t#size-cells = <1>;",
               '\t\tcompatible = "simple-bus";', "\t\tranges;"]
-        for d in sorted(rest, key=lambda x: x.addr or 0):
+        for d in sorted(mmio, key=lambda x: x.addr or 0):
             _node(d, L, "\t\t", plic_label=plic_label, irqs=irq_routes.get(d.name))
+        L += ["\t};"]
+    if pcie:
+        p_min = min(d.addr for d in pcie if d.addr is not None)
+        p_max = max((d.addr or 0) + (d.size or 0x1000) for d in pcie)
+        p_span = max(0x1000, p_max - p_min)
+        L += ["", f"\tpcie@{p_min:x} {{",
+              '\t\tcompatible = "pci-host-ecam-generic";',
+              '\t\tdevice_type = "pci";',
+              "\t\t#address-cells = <3>;",
+              "\t\t#size-cells = <2>;",
+              "\t\tbus-range = <0x00 0xff>;",
+              f"\t\tranges = <0x02000000 0x0 {p_min:#x} {p_min:#x} 0x0 {p_span:#x}>;"]
+        for d in sorted(pcie, key=lambda x: x.addr or 0):
+            lbl = ident(d.name)
+            nname = d.dt.get("node", d.of)
+            compat = [f"tape-out,{d.of}", *(d.dt.get("compatible") or [])]
+            L += [f"\t\t{lbl}: {nname}@{d.addr:x} {{",
+                  "\t\t\tcompatible = " + ", ".join(f'"{c}"' for c in compat) + ";",
+                  f"\t\t\treg = <0x02000000 0x0 {d.addr:#x} 0x0 {d.size:#x}>;"]
+            if d.bar is not None:
+                L.append(f"\t\t\txirang,bar = <{d.bar}>;")
+            if d.bdf:
+                L.append(f'\t\t\txirang,bdf = "{d.bdf}";')
+            L.append("\t\t};")
         L += ["\t};"]
     L += ["};", ""]
     return "\n".join(L)

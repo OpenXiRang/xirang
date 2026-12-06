@@ -40,6 +40,11 @@ class Instance:
     size: int | None = None
     bus: str | None = None
     area_um2: float = 0.0
+    space: str = "mmio"
+    bar: int | None = None
+    bdf: str | None = None
+    pin_map: dict[str, str] = dataclasses.field(default_factory=dict)
+    pin_modes: list[str] = dataclasses.field(default_factory=list)
     children: list["Instance"] = dataclasses.field(default_factory=list)
 
 
