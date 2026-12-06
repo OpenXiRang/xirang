@@ -28,7 +28,7 @@ from xirang.new import cmd_new
 from xirang_out import kconf
 from xirang_out import view
 from xirang_out.doc import from_doc, to_doc
-from xirang_ws import find
+from xirang_ws import edit as wsedit, env as wsenv, find
 from xirang_ws import manifest as wsman
 from xirang_flow import gate, matrix, plan, tasks
 from xirang_flow.leaf import build as build_leaf
@@ -240,11 +240,14 @@ def _top_pkg(args, index) -> Pkg:
 
 
 def cmd_lock(args) -> int:
-    search = find.roots(args.path)
-    index = find.index(search)
+    search, ws, index = find.open_(args.path)
     top = _top_pkg(args, index)
     srcs: dict = {}
-    resolved = resolve_deps(top, index, srcs)
+    resolved = resolve_deps(
+        top, index, srcs,
+        ws_deps=ws.effective_deps() if ws else None,
+        ws_patches=ws.effective_patch() if ws else None,
+    )
     root = search[0]
     lock = make_lock(top, resolved, root, srcs)
     # 锁跟着装配走，不是跟着工作区走：装配是交付物，锁是它的一部分
@@ -257,10 +260,13 @@ def cmd_lock(args) -> int:
 
 
 def cmd_lint(args) -> int:
-    search = find.roots(args.path)
-    index = find.index(search)
+    search, ws, index = find.open_(args.path)
     top = _top_pkg(args, index)
-    resolved = resolve_deps(top, index)
+    resolved = resolve_deps(
+        top, index,
+        ws_deps=ws.effective_deps() if ws else None,
+        ws_patches=ws.effective_patch() if ws else None,
+    )
     problems = check_submodules(search[0], resolved)
     problems += area_check.outdated(top) + area_check.unmeasured(top)
     lockf = top.root / "xirang.lock"
@@ -670,7 +676,11 @@ def cmd_build(args) -> int:
             lf = search[0] / "xirang.lock"
         problems = verify_lock(
             yaml.safe_load(lf.read_text(encoding="utf-8")),
-            resolve_deps(index[res.top], index))
+            resolve_deps(
+                index[res.top], index,
+                ws_deps=ws.effective_deps() if ws else None,
+                ws_patches=ws.effective_patch() if ws else None,
+            ))
         if problems:
             for p in problems:
                 print(f"xirang: {p}", file=sys.stderr)
@@ -835,21 +845,115 @@ def _print_leaf(rep) -> int:
 # ---------------------------------------------------------------- main
 
 def cmd_status(args) -> int:
-    """推之前该看的那一眼：清单、源码、锁三者对不对得上。
-
-    今天推一半仓、已发布的状态不自洽，是因为没有任何一处会在推之前说话。
-    """
-    search = find.roots(args.path)
-    ws = wsman.find(search)
-    idx = find.index(search, ws)
+    """推之前该看的那一眼：清单、源码、锁三者对不对得上。"""
+    search, ws, idx = find.open_(args.path)
     if ws:
         print(f"{BOLD}{ws.path}{OFF}  {len(idx)} 个包")
+        if getattr(args, "tree", False):
+            for ln in ws.tree_lines():
+                print(f"  {ln}")
     problems = wsman.status(ws, idx)
     for p in problems:
         print(f"  {BOLD}✘{OFF} {p}")
     if not problems:
         print("  干净")
     return 1 if problems else 0
+
+
+def cmd_add(args) -> int:
+    _, _, idx = find.open_(args.path)
+    if args.pkg in idx:
+        pkg_root = idx[args.pkg].root
+    else:
+        pkg_root = pathlib.Path(args.pkg).resolve()
+    res = wsedit.add_dep(
+        pkg_root, args.dep,
+        package=args.package, version=args.version, path=args.dep_path,
+        git=args.git, rev=args.rev, ref=args.ref, branch=args.branch, tag=args.tag,
+        workspace=args.workspace,
+    )
+    print(f"{pkg_root / 'ip.yaml'}: + {res}")
+    return 0
+
+
+def cmd_rm(args) -> int:
+    _, _, idx = find.open_(args.path)
+    pkg_root = idx[args.pkg].root if args.pkg in idx else pathlib.Path(args.pkg).resolve()
+    wsedit.rm_dep(pkg_root, args.dep)
+    print(f"{pkg_root / 'ip.yaml'}: - {args.dep}")
+    return 0
+
+
+def _tools_probe() -> dict[str, dict[str, str]]:
+    from xirang_back import tools as back_tools
+    out: dict[str, dict[str, str]] = {}
+    for name in back_tools.TOOLS:
+        if exe := back_tools.find(name):
+            out[name] = {"path": exe, "version": back_tools.version(name) or "在"}
+    return out
+
+
+def cmd_venv(args) -> int:
+    search, ws, _ = find.open_(args.path)
+    root = ws.root if ws else search[0]
+    vdir = pathlib.Path(args.dir) if args.dir else (root / wsenv.VENV_DIR)
+    if args.check:
+        issues = wsenv.check_venv(vdir, tools_probe=_tools_probe)
+        for i in issues:
+            print(f"  {BOLD}✘{OFF} {i}")
+        if not issues:
+            print(f"{vdir}: 工具链与工作区一致")
+        return 1 if issues else 0
+    out = wsenv.create_venv(
+        root, venv_dir=vdir, ws=ws, pdk=args.pdk,
+        extra_paths=search, tools_probe=_tools_probe,
+    )
+    print(f"隔离环境：{out}")
+    print(f"  激活：source {out / 'activate'}")
+    return 0
+
+
+def cmd_exec(args) -> int:
+    search, ws, _ = find.open_(args.path)
+    root = ws.root if ws else search[0]
+    vdir = pathlib.Path(args.venv) if args.venv else (root / wsenv.VENV_DIR)
+    if not (vdir / "env.yaml").is_file():
+        wsenv.create_venv(root, venv_dir=vdir, ws=ws, extra_paths=search, tools_probe=_tools_probe)
+    cmd = list(args.cmd)
+    if cmd and cmd[0] == "--":
+        cmd = cmd[1:]
+    return wsenv.exec_in_venv(vdir, cmd)
+
+
+def cmd_sync(args) -> int:
+    search, ws, idx = find.open_(args.path)
+    vdir = pathlib.Path(args.venv) if args.venv else ((ws.root if ws else search[0]) / wsenv.VENV_DIR)
+    problems = wsenv.sync_workspace(ws, idx, venv_dir=None if args.check else vdir, tools_probe=_tools_probe)
+    for p in problems:
+        print(f"  {BOLD}✘{OFF} {p}")
+    if not problems:
+        print(f"sync 完成：{len(idx)} 个包")
+    return 1 if problems else 0
+
+
+def cmd_worktree(args) -> int:
+    root = pathlib.Path(args.repo).resolve()
+    if args.wt_cmd == "add":
+        out = wsenv.worktree_add(
+            root, pathlib.Path(args.target),
+            ref=args.ref, new_branch=args.branch, init_venv=not args.no_venv, tools_probe=_tools_probe,
+        )
+        print(f"worktree 已建：{out}")
+        return 0
+    if args.wt_cmd == "list":
+        for it in wsenv.worktree_list(root):
+            print(f"  {it.get('worktree', '')}  {it.get('branch', it.get('HEAD', ''))}")
+        return 0
+    if args.wt_cmd == "remove":
+        wsenv.worktree_remove(root, pathlib.Path(args.target), force=args.force)
+        print(f"worktree 已删：{args.target}")
+        return 0
+    return 2
 
 
 def cmd_asic(args) -> int:
@@ -995,7 +1099,60 @@ def main(argv=None) -> int:
     common(li); li.set_defaults(fn=cmd_lint)
 
     st = sub.add_parser("status", help="工作区：清单、源码、锁对不对得上")
+    st.add_argument("--tree", action="store_true", help="打印多层级工作区树")
     st.set_defaults(fn=cmd_status)
+
+    ad = sub.add_parser("add", help="向 ip.yaml 添加 Cargo 风格依赖")
+    ad.add_argument("pkg", help="目标包名或目录")
+    ad.add_argument("dep", help="依赖名或别名")
+    ad.add_argument("--package", help="实际包名（用于别名映射）")
+    ad.add_argument("--version", help="semver 版本区间")
+    ad.add_argument("--path", dest="dep_path", help="本地路径")
+    ad.add_argument("--git", help="git 仓库 URL")
+    ad.add_argument("--rev", help="git commit")
+    ad.add_argument("--ref", help="git ref")
+    ad.add_argument("--branch", help="git branch")
+    ad.add_argument("--tag", help="git tag")
+    ad.add_argument("--workspace", action="store_true", help="从工作区树 deps 继承")
+    ad.set_defaults(fn=cmd_add)
+
+    rm = sub.add_parser("rm", help="从 ip.yaml 移除依赖")
+    rm.add_argument("pkg", help="目标包名或目录")
+    rm.add_argument("dep", help="要移除的依赖名")
+    rm.set_defaults(fn=cmd_rm)
+
+    sy = sub.add_parser("sync", help="同步并校验工作区树、git 检出与锁文件")
+    sy.add_argument("--venv", help="隔离环境目录")
+    sy.add_argument("--check", action="store_true", help="只检查不刷新环境")
+    sy.set_defaults(fn=cmd_sync)
+
+    vn = sub.add_parser("venv", help="创建或校验隔离硬件工具链环境（uv venv 语义）")
+    vn.add_argument("--dir", help="输出目录，默认 .xirang/venv")
+    vn.add_argument("--pdk", help="覆盖 PDK 名称")
+    vn.add_argument("--check", action="store_true", help="检查当前工具链是否漂移")
+    vn.set_defaults(fn=cmd_venv)
+
+    for nm in ("x",):
+        ex = sub.add_parser(nm, help="在隔离硬件环境中执行命令（uv run / npx 语义）")
+        ex.add_argument("--venv", help="隔离环境目录")
+        ex.add_argument("cmd", nargs=argparse.REMAINDER, help="要执行的命令")
+        ex.set_defaults(fn=cmd_exec)
+
+    wt = sub.add_parser("worktree", help="管理并行多配置 git worktree")
+    wt.add_argument("--repo", default=".", help="主 git 仓库路径")
+    wt_sub = wt.add_subparsers(dest="wt_cmd", required=True)
+    wta = wt_sub.add_parser("add", help="新建 worktree 并初始化隔离 venv")
+    wta.add_argument("target", help="目标目录")
+    wta.add_argument("--ref", help="检出 ref/commit")
+    wta.add_argument("-b", "--branch", help="新建分支名")
+    wta.add_argument("--no-venv", action="store_true", help="跳过自动建 venv")
+    wta.set_defaults(fn=cmd_worktree)
+    wtl = wt_sub.add_parser("list", help="列出全部 worktree")
+    wtl.set_defaults(fn=cmd_worktree)
+    wtr = wt_sub.add_parser("remove", help="移除 worktree")
+    wtr.add_argument("target", help="目标目录")
+    wtr.add_argument("--force", action="store_true", help="强制移除")
+    wtr.set_defaults(fn=cmd_worktree)
 
     ts = sub.add_parser("test", help="把 IP 在整张测试矩阵上验一遍")
     common(ts)

@@ -69,20 +69,23 @@ def digest(pkg: Pkg) -> str:
 
 
 def _sources(pkg: Pkg) -> dict[str, dict]:
-    """把 deps 归一成 {名字: 来源描述}。裸字符串即版本区间。"""
+    """把 deps 归一成 {名字: 来源描述}。裸字符串即版本区间，支持 cargo 键。"""
     out = {}
     for name, spec in (pkg.ip.get("deps") or {}).items():
         if isinstance(spec, str):
             out[name] = {"req": spec}
         elif isinstance(spec, dict):
-            unknown = set(spec) - {"path", "git", "rev", "repo", "branch", "ref", "version"}
+            unknown = set(spec) - {
+                "path", "git", "rev", "repo", "branch", "ref", "tag",
+                "version", "package", "workspace",
+            }
             if unknown:
                 raise Bad(f"{pkg.name} 的依赖 {name}：不认识的键 {sorted(unknown)}")
-            if "git" in spec and "rev" not in spec and "ref" not in spec:
-                raise Bad(f"{pkg.name} 的依赖 {name}：给了 git 就必须给 rev 或 ref，"
+            if "git" in spec and not any(k in spec for k in ("rev", "ref", "tag", "branch")):
+                raise Bad(f"{pkg.name} 的依赖 {name}：给了 git 至少要给 rev/ref/tag/branch 之一，"
                           f"否则锁不住")
-            if "repo" in spec and "ref" not in spec and "branch" not in spec:
-                raise Bad(f"{pkg.name} 的依赖 {name}：给了 repo 至少要给 branch 或 ref")
+            if "repo" in spec and not any(k in spec for k in ("ref", "branch", "tag")):
+                raise Bad(f"{pkg.name} 的依赖 {name}：给了 repo 至少要给 branch/ref/tag")
             out[name] = dict(spec)
         else:
             raise Bad(f"{pkg.name} 的依赖 {name} 写法不认识")
@@ -111,43 +114,53 @@ def _git(root: pathlib.Path, rev: str) -> str | None:
     return r.stdout.strip() if r.returncode == 0 else None
 
 
+def _expand_ws_spec(by: Pkg, name: str, spec: dict, ws_deps: dict | None) -> dict:
+    if not spec.get("workspace"):
+        return dict(spec)
+    pool = ws_deps or {}
+    key = name if name in pool else (spec.get("package") or name)
+    if key not in pool:
+        raise Bad(f"XR-DEP-005 {by.name} 的依赖 {name} 声明了 workspace: true，但工作区树中没有 {key}")
+    base = pool[key]
+    merged = {"req": base} if isinstance(base, str) else dict(base)
+    for k, v in spec.items():
+        if k != "workspace":
+            merged[k] = v
+    return merged
+
+
 def locate(by: Pkg, name: str, spec: dict, index: dict[str, Pkg],
-           patches: dict | None = None) -> Pkg:
-    """依赖从哪来。
-
-    从前这里只按名字在搜索路径上扫，`path:` 与 `git:` 写了也没人读——清单说得出
-    「这个依赖来自哪」，工具却做不到，两边各说各的。现在来源真的用于定位：写了
-    `path:` 的依赖不必在搜索路径上也找得到，写了 `git:`/`repo:` 的要核对检出停在哪个提交。
-
-    本版不联网取：`git:`/`repo:` 认的是本机已有的检出。取不取得到是另一件事，**核对得对不对
-    是这一件**。
-    """
-    if patches and name in patches:
-        p_spec = patches[name]
+           patches: dict | None = None, ws_deps: dict | None = None) -> Pkg:
+    """依赖从哪来。支持 path、git(rev/ref/tag/branch)、repo、package 别名与 workspace: true。"""
+    spec = _expand_ws_spec(by, name, spec, ws_deps)
+    target = spec.get("package") or name
+    if patches and (name in patches or target in patches):
+        p_spec = patches.get(name, patches.get(target))
         spec = {"path": p_spec} if isinstance(p_spec, str) else dict(p_spec)
+        target = spec.get("package") or target
     if p := spec.get("path"):
         root = (by.root / p).resolve()
         if not (root / "ip.yaml").is_file():
             raise Bad(f"XR-DEP-001 {by.name} 的依赖 {name}：path 指向 {root}，"
                       f"那里没有 ip.yaml")
         got = Pkg(root)
-        if got.name != name:
+        if got.name != target:
             raise Bad(f"XR-DEP-002 {by.name} 的依赖 {name}：path 指向的包叫 "
-                      f"{got.name}，不是 {name}")
+                      f"{got.name}，不是 {target}")
         return got
     if url := (spec.get("repo") or spec.get("git")):
-        got = index.get(name)
+        got = index.get(target)
         if got is None:
             raise Bad(f"XR-DEP-003 {by.name} 的依赖 {name} 声明了来源 {url}，"
                       f"但本机没有它的检出。本版不联网取，先克隆到搜索路径上")
-        pin = spec.get("ref") or spec.get("rev")
+        pin = spec.get("ref") or spec.get("rev") or spec.get("tag")
         if pin:
             want, head = _git(got.root, pin), _git(got.root, "HEAD")
             if want is None:
                 raise Bad(f"XR-DEP-004 {by.name} 的依赖 {name}：{got.root} 里解不出 "
-                          f"ref/rev {pin}")
+                          f"ref/rev/tag {pin}")
             if want != head:
-                raise Bad(f"XR-DEP-004 {by.name} 的依赖 {name}：声明 ref/rev {pin}"
+                raise Bad(f"XR-DEP-004 {by.name} 的依赖 {name}：声明 ref/rev/tag {pin}"
                           f"（{want[:12]}），检出停在 {head[:12]}")
         elif br := spec.get("branch"):
             r_br = subprocess.run(["git", "-C", str(got.root), "rev-parse", "--abbrev-ref", "HEAD"],
@@ -156,44 +169,43 @@ def locate(by: Pkg, name: str, spec: dict, index: dict[str, Pkg],
                 raise Bad(f"XR-DEP-004 {by.name} 的依赖 {name}：声明 branch {br}，"
                           f"检出停在 {r_br.stdout.strip()}")
         return got
-    got = index.get(name)
+    got = index.get(target)
     if got is None:
-        raise Bad(f"{by.name} 需要 {name}，但搜索路径里没有这个包")
+        raise Bad(f"{by.name} 需要 {target}，但搜索路径里没有这个包")
     return got
 
 
 def resolve_deps(top: Pkg, index: dict[str, Pkg],
-                 sources: dict | None = None) -> dict[str, Pkg]:
-    """从顶层走一遍依赖图。
-
-    依赖有两种来路：`deps` 声明的，和 `instances` 例化的。**两种都要走同一条
-    校验路径**——之前写成两个循环，第二个漏了版本检查，于是经由实例到达的包
-    版本要求形同虚设。合成一个工作表就不会漏。
-
-    冲突即报错，不回溯——本版没有版本求解器。
-    """
+                 sources: dict | None = None,
+                 ws_deps: dict | None = None,
+                 ws_patches: dict | None = None) -> dict[str, Pkg]:
+    """从顶层走一遍依赖图（支持 package 别名、workspace 树继承与多层 patch）。"""
     out: dict[str, Pkg] = {top.name: top}
     seen_req: dict[str, tuple[str, str]] = {}
-    patches = dict(top.ip.get("patch") or {})
+    patches = dict(ws_patches or {})
+    patches.update(top.ip.get("patch") or {})
     stack = [top]
 
     def want(by: Pkg, name: str, req: str, spec: dict | None = None):
         eff_spec = patches.get(name, spec or {})
         if isinstance(eff_spec, str):
             eff_spec = {"path": eff_spec}
-        got = locate(by, name, eff_spec, index, patches=patches)
-        if sources is not None and name not in sources:
-            sources[name] = dict(eff_spec)
-        if not satisfies(got.ip["version"], req):
-            raise Bad(f"{by.name} 要 {name} {req}，但找到的是 {got.ip['version']}")
-        if name in seen_req:
-            prev_by, prev_req = seen_req[name]
-            if prev_req != req and not satisfies(got.ip["version"], prev_req):
-                raise Bad(f"{name} 的版本要求冲突：{prev_by} 要 {prev_req}，"
-                          f"{by.name} 要 {req}。本版不回溯，请手动统一")
-        seen_req[name] = (by.name, req)
-        if name not in out:
-            out[name] = got
+        eff_spec = _expand_ws_spec(by, name, eff_spec, ws_deps)
+        eff_req = eff_spec.get("req") or eff_spec.get("version") or req
+        got = locate(by, name, eff_spec, index, patches=patches, ws_deps=ws_deps)
+        pkg_key = got.name
+        if sources is not None and pkg_key not in sources:
+            sources[pkg_key] = dict(eff_spec)
+        if not satisfies(got.ip["version"], eff_req):
+            raise Bad(f"{by.name} 要 {name} {eff_req}，但找到的是 {got.ip['version']}")
+        if pkg_key in seen_req:
+            prev_by, prev_req = seen_req[pkg_key]
+            if prev_req != eff_req and not satisfies(got.ip["version"], prev_req):
+                raise Bad(f"{pkg_key} 的版本要求冲突：{prev_by} 要 {prev_req}，"
+                          f"{by.name} 要 {eff_req}。本版不回溯，请手动统一")
+        seen_req[pkg_key] = (by.name, eff_req)
+        if pkg_key not in out:
+            out[pkg_key] = got
             stack.append(got)
 
     while stack:
@@ -223,7 +235,10 @@ def make_lock(top: Pkg, resolved: dict[str, Pkg], root: pathlib.Path,
             if spec.get("ref"):
                 src["ref"] = spec["ref"]
         elif spec.get("git"):
-            src = {"git": spec["git"], "rev": spec.get("rev") or spec.get("ref")}
+            src = {"git": spec["git"]}
+            for k in ("rev", "ref", "tag", "branch"):
+                if spec.get(k):
+                    src[k] = spec[k]
         else:
             try:
                 src = {"path": str(p.root.relative_to(root))}

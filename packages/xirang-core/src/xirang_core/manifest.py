@@ -297,8 +297,12 @@ class Pkg:
         params = ip.get("params", {}) or {}
         for fn, f in feats.items():
             t = f.get("type", "bool")
-            if t not in ("bool", "choice"):
+            if t not in ("bool", "choice", "int"):
                 raise Bad(f"{self.path}: feature {fn} 的 type={t} 不支持")
+            if t == "int":
+                r = f.get("range")
+                if r and not (r[0] <= f.get("default", r[0]) <= r[1]):
+                    raise Bad(f"{self.path}: feature {fn} 的默认值超出 range")
             for dep in f.get("depends", []) or []:
                 if dep not in feats:
                     raise Bad(f"{self.path}: {fn} 依赖了不存在的 {dep}")

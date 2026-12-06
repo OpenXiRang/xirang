@@ -1,8 +1,4 @@
-"""工作区：包在哪、有哪些。
-
-`workspace.yaml` 在的时候，成员清单说了算；不在的时候退回「扫搜索路径」，
-与从前一样。
-"""
+"""工作区：包在哪、有哪些（支持多层级递归工作区树）。"""
 import pathlib
 
 from xirang_core.manifest import Bad, Pkg
@@ -17,6 +13,8 @@ def roots(paths) -> list[pathlib.Path]:
 def _scan(search: list[pathlib.Path], strict: bool) -> dict[str, Pkg]:
     out: dict[str, Pkg] = {}
     for d in search:
+        if not d.is_dir():
+            continue
         for p in sorted(d.iterdir()) if strict else d.iterdir():
             if not (p / "ip.yaml").exists():
                 continue
@@ -28,7 +26,8 @@ def _scan(search: list[pathlib.Path], strict: bool) -> dict[str, Pkg]:
 
 
 def index(search: list[pathlib.Path], ws: Workspace | None = None) -> dict[str, Pkg]:
-    got = _scan(search, strict=True)
+    scan = list(dict.fromkeys([*search, *(ws.all_roots() if ws else [])]))
+    got = _scan(scan, strict=True)
     return {n: p for n, p in got.items() if ws.wanted(n)} if ws else got
 
 
@@ -37,7 +36,7 @@ def load_all(search: list[pathlib.Path]) -> dict[str, Pkg]:
 
 
 def open_(paths) -> tuple[list[pathlib.Path], Workspace | None, dict[str, Pkg]]:
-    """一次把搜索路径、工作区清单与包索引都拿到。命令入口用这一个就够。"""
+    """一次把搜索路径、工作区树与包索引都拿到。命令入口用这一个就够。"""
     search = roots(paths)
     ws = find_ws(search)
     return search, ws, index(search, ws)

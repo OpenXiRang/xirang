@@ -200,7 +200,8 @@ def resolve(top: str, search: list[pathlib.Path],
     seed = root.chip()
     frag_pool = {}
     if ws is not None:
-        frag_pool.update(getattr(ws, "fragments", {}) or {})
+        ws_frags = ws.effective_fragments() if hasattr(ws, "effective_fragments") else getattr(ws, "fragments", {})
+        frag_pool.update(ws_frags or {})
     frag_pool.update(root.fragments())
     frag_flat: dict[str, tuple[object, str]] = {}
     for fname in fragments or ():

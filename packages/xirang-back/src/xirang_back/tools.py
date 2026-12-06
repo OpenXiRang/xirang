@@ -38,6 +38,8 @@ TOOLS: dict[str, Tool] = {t.name: t for t in (
     Tool("netlistsvg", "把 yosys 的 json 网表画成好看的原理图", ("--help",), r"()"),
     Tool("sby", "形式化验证的驱动"),
     Tool("gtkwave", "看波形"),
+    Tool("dtc", "设备树编译器", ("--version",)),
+    Tool("mkimage", "U-Boot FIT 打包工具", ("-V",)),
 )}
 
 
