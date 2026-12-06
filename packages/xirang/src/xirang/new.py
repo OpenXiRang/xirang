@@ -170,7 +170,37 @@ def _pick(n: int) -> int:
             return int(s)
 
 
+def _cmd_new_from(args) -> int:
+    import yaml as _yaml
+    from xirang_core import ext
+    import xirang_out.importers  # noqa: F401
+    pairs = [(getattr(args, f'from_{k}', None), k) for k in ('rdl', 'ipxact', 'svd', 'flist')]
+    hit = [(p, k) for p, k in pairs if p]
+    if not hit:
+        return -1
+    src_path, kind = pathlib.Path(hit[0][0]), hit[0][1]
+    spec = ext.REGISTRY.importers[kind]
+    data = spec.parse(src_path)
+    name = args.name or src_path.stem.lower().replace('-', '_')
+    dest = pathlib.Path(args.dir) if args.dir else pathlib.Path.cwd() / name
+    dest.mkdir(parents=True, exist_ok=True)
+    if 'ip' in data and 'regmap' in data:
+        (dest / 'ip.yaml').write_text(_yaml.safe_dump(data['ip'], sort_keys=False, allow_unicode=True), encoding='utf-8')
+        (dest / 'regmap.yaml').write_text(_yaml.safe_dump(data['regmap'], sort_keys=False, allow_unicode=True), encoding='utf-8')
+    elif kind == 'flist':
+        (dest / 'ip.yaml').write_text(_yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding='utf-8')
+    else:
+        ip_doc = {'name': name, 'version': '0.1.0', 'spec': '0.3', 'kind': 'ip', 'contract': {'ctrl': {'shape': 'flat', 'aw': 8, 'dw': 32}}}
+        (dest / 'ip.yaml').write_text(_yaml.safe_dump(ip_doc, sort_keys=False, allow_unicode=True), encoding='utf-8')
+        (dest / 'regmap.yaml').write_text(_yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding='utf-8')
+    print(f'{name} 从 {kind} 导入就位：{dest}')
+    return 0
+
+
 def cmd_new(args) -> int:
+    rc = _cmd_new_from(args)
+    if rc >= 0:
+        return rc
     _, doc = load()
 
     if args.list:

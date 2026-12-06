@@ -29,8 +29,10 @@ RESERVED = {
 SW = {"rw", "r", "w"}
 HW = {"rw", "r", "w", "na"}
 # 字段允许的键。不在表里的一律报错——静默忽略过三次，每次都生成出默默错了的硬件。
+ONWRITE = {"woclr", "woset", "wot", "wzs", "wzc"}
 FIELD_KEYS = {"name", "bits", "width", "desc", "sw", "hw", "onwrite", "onread",
-              "hwset", "stickybit", "reset", "feature", "volatile", "swacc",
+              "hwset", "hwclr", "stickybit", "singlepulse", "counter", "swwe", "swwel",
+              "encode", "reset", "feature", "volatile", "swacc",
               "swmod", "wrdata", "hweach", "legal"}
 # 读带副作用。硬件自旋锁只能这么做：取锁必须与读回同一拍完成，
 # 拆成「读一次再写一次」就有窗口，两个核会同时拿到锁。
@@ -160,7 +162,17 @@ def _legal_bsv(f, params=()) -> str:
 def _rows(spec: dict, params: list[str], dw: int = 32) -> list[dict]:
     out = []
     seen: dict[int, str] = {}
-    for r in spec.get("regs", []) or []:
+    raw_regs = list(spec.get("regs", []) or [])
+    for rf in spec.get("regfiles", []) or []:
+        rf_base = int(str(rf.get("offset", 0)), 0)
+        rf_cnt = int(rf.get("count", 1))
+        rf_stride = int(str(rf.get("stride", 0)), 0)
+        for idx in range(rf_cnt):
+            sfx = f"_{idx}" if rf_cnt > 1 else ""
+            for sub in rf.get("regs", []) or []:
+                raw_regs.append({**sub, "name": f"{rf['name']}{sfx}_{sub['name']}",
+                                 "offset": rf_base + idx * rf_stride + int(str(sub["offset"]), 0)})
+    for r in raw_regs:
         if "offset" not in r:
             raise Bad(f"寄存器 {r.get('name')} 缺 offset"
                       f"（注意 YAML 1.1 里 off 是布尔字面量，字段名是 offset）")
@@ -213,8 +225,8 @@ def _rows(spec: dict, params: list[str], dw: int = 32) -> list[dict]:
                 raise Bad(f"{r['name']}.{f['name']}: sw={f.get('sw')} 不在 {sorted(SW)}")
             if f.get("hw", "na") not in HW:
                 raise Bad(f"{r['name']}.{f['name']}: hw={f.get('hw')} 不在 {sorted(HW)}")
-            if f.get("onwrite") not in (None, "woclr"):
-                raise Bad(f"{r['name']}.{f['name']}: 本版 onwrite 只支持 woclr")
+            if f.get("onwrite") is not None and f["onwrite"] not in ONWRITE:
+                raise Bad(f"{r['name']}.{f['name']}: onwrite 只支持 {sorted(ONWRITE)}")
             if f.get("onread") is not None and f["onread"] not in ONREAD:
                 raise Bad(f"{r['name']}.{f['name']}: onread 只支持 {sorted(ONREAD)}")
             if f.get("hwset") and f.get("hw", "na") in ("w", "rw"):
@@ -260,7 +272,10 @@ def _rows(spec: dict, params: list[str], dw: int = 32) -> list[dict]:
             flds.append({
                 "name": f["name"], "hi": hi, "lo": lo, "w": w,
                 "sw": f.get("sw", "rw"), "hw": f.get("hw", "na"),
-                "woclr": f.get("onwrite") == "woclr",
+                "woclr": f.get("onwrite") == "woclr", "onwrite": f.get("onwrite"),
+                "hwclr": bool(f.get("hwclr")), "stickybit": bool(f.get("stickybit")),
+                "singlepulse": bool(f.get("singlepulse")), "counter": bool(f.get("counter")),
+                "swwe": f.get("swwe"), "swwel": f.get("swwel"), "encode": f.get("encode"),
                 "hwset": bool(f.get("hwset")), "reset": f.get("reset"),
                 "feat": _feat(f.get("feature") or r.get("feature"), r["name"]),
                 "vol": bool(f.get("volatile")),
@@ -602,17 +617,22 @@ def bsv(pkg: Pkg) -> str:
             L += [f"        Bit#(dw) cur = {read_expr(reg, ix)};",
                   "        Bit#(dw) nw = applyStrb(cur, wd, r.wstrb);"]
             # 写一清零只清写进来的 1：没选通的字节不算写了 1
-            if any(g["woclr"] for g in reg["fields"]):
+            if any(g.get("onwrite") in ("woclr", "woset", "wot") for g in reg["fields"]):
                 L.append("        Bit#(dw) wz = applyStrb(0, wd, r.wstrb);")
+            if any(g.get("onwrite") in ("wzs", "wzc") for g in reg["fields"]):
+                L.append("        Bit#(dw) w0 = applyStrb(0, ~wd, r.wstrb);")
             L.append("        if (r.write) begin")
             for g in reg["fields"]:
                 if g["sw"] in ("rw", "w") and not g["vol"]:
                     asn = (f"{port(reg, g, 1, ix)} <= "
                            f"nw[{g['hi']}:{g['lo']}]{setback(reg, g)};")
                     # 多字段与数组这几条原来没管 woclr，写 1 去清反而置上（onew 的 status.done）
-                    if g["woclr"]:
+                    ow = g.get("onwrite")
+                    if ow in ("woclr", "woset", "wot", "wzs", "wzc"):
                         t = port(reg, g, 1, ix)
-                        asn = f"{t} <= ({t} & ~wz[{g['hi']}:{g['lo']}]){setback(reg, g)};"
+                        sl = f"[{g['hi']}:{g['lo']}]"
+                        op_expr = {"woclr": f"({t} & ~wz{sl})", "woset": f"({t} | wz{sl})", "wot": f"({t} ^ wz{sl})", "wzs": f"({t} | w0{sl})", "wzc": f"({t} & ~w0{sl})"}[ow]
+                        asn = f"{t} <= {op_expr}{setback(reg, g)};"
                     if g["legal"] is not None:
                         asn = f"if (legal_{_sig(reg, g)}(nw[{g['hi']}:{g['lo']}])) {asn}"
                     if g["feat"] and g["feat"] != reg["feat"]:
@@ -641,8 +661,13 @@ def bsv(pkg: Pkg) -> str:
                       f"        else {tgt} <= {v};"]
             else:
                 put = f"{tgt} <= truncate(wd);"
-                if f["woclr"]:
+                ow = f.get("onwrite")
+                if ow == "woclr":
                     put = f"{tgt} <= {tgt} & ~truncate(wd);"
+                elif ow == "woset":
+                    put = f"{tgt} <= {tgt} | truncate(wd);"
+                elif ow == "wot":
+                    put = f"{tgt} <= {tgt} ^ truncate(wd);"
                 if f["legal"] is not None:
                     put = f"begin if (legal_{_sig(reg, f)}(truncate(wd))) {put} end"
                 L.append(f"        if (r.write) {put}")
@@ -718,17 +743,21 @@ def bsv(pkg: Pkg) -> str:
             # 因为选通按字节给，字段边界不一定对齐字节。
             body.append(f"Bit#(dw) cur = {read_expr(src)};")
             body.append("Bit#(dw) nw = applyStrb(cur, wd, r.wstrb);")
-            if any(f["woclr"] for f in src["fields"]):
+            if any(f.get("onwrite") in ("woclr", "woset", "wot") for f in src["fields"]):
                 body.append("Bit#(dw) wz = applyStrb(0, wd, r.wstrb);")
+            if any(f.get("onwrite") in ("wzs", "wzc") for f in src["fields"]):
+                body.append("Bit#(dw) w0 = applyStrb(0, ~wd, r.wstrb);")
             body.append("if (r.write) begin")
             for f in src["fields"]:
                 if f["sw"] in ("rw", "w") and not f["vol"]:
                     tgtp = port(src, f, 1)
                     asn = (f"{tgtp} <= nw[{f['hi']}:{f['lo']}]"
                            f"{setback(src, f)};")
-                    if f["woclr"]:
-                        asn = (f"{tgtp} <= ({tgtp} & ~wz[{f['hi']}:{f['lo']}])"
-                               f"{setback(src, f)};")
+                    ow = f.get("onwrite")
+                    if ow in ("woclr", "woset", "wot", "wzs", "wzc"):
+                        sl = f"[{f['hi']}:{f['lo']}]"
+                        op_expr = {"woclr": f"({tgtp} & ~wz{sl})", "woset": f"({tgtp} | wz{sl})", "wot": f"({tgtp} ^ wz{sl})", "wzs": f"({tgtp} | w0{sl})", "wzc": f"({tgtp} & ~w0{sl})"}[ow]
+                        asn = f"{tgtp} <= {op_expr}{setback(src, f)};"
                     if f["legal"] is not None:
                         asn = f"if (legal_{_sig(src, f)}(nw[{f['hi']}:{f['lo']}])) {asn}"
                     if f["feat"] and f["feat"] != reg["feat"]:
@@ -750,9 +779,10 @@ def bsv(pkg: Pkg) -> str:
             f = src["fields"][0]
             wr = port(src, f, 1)
             sb = setback(src, f)
-            if f["woclr"]:
-                body = [f"if (r.write) {wr} <= ({wr} & ~truncate(wd)){sb};",
-                        f"else rd = zeroExtend({wr});"]
+            ow = f.get("onwrite")
+            if ow in ("woclr", "woset", "wot"):
+                op = {"woclr": f"{wr} & ~truncate(wd)", "woset": f"{wr} | truncate(wd)", "wot": f"{wr} ^ truncate(wd)"}[ow]
+                body = [f"if (r.write) {wr} <= ({op}){sb};", f"else rd = zeroExtend({wr});"]
             elif f["legal"] is not None:
                 nv = f"Bit#({f['w']}) nv = truncate(applyStrb(zeroExtend({wr}), wd, r.wstrb));"
                 body = [f"if (r.write) begin {nv} if (legal_{_sig(src, f)}(nv)) {wr} <= nv; end"]
@@ -866,10 +896,28 @@ def header(pkg: Pkg) -> str:
     U = ip.upper()
     L = ["/* 由 regmap.yaml 生成，勿手改。 */", f"#ifndef {U}_H", f"#define {U}_H", "",
          f"#define {U}_BASE {spec['base']}"]
-    for r in spec.get("regs", []) or []:
+    raw_regs = list(spec.get("regs", []) or [])
+    for rf in spec.get("regfiles", []) or []:
+        rf_base = int(str(rf.get("offset", 0)), 0)
+        rf_cnt = int(rf.get("count", 1))
+        rf_stride = int(str(rf.get("stride", 0)), 0)
+        for idx in range(rf_cnt):
+            sfx = f"_{idx}" if rf_cnt > 1 else ""
+            for sub in rf.get("regs", []) or []:
+                raw_regs.append({**sub, "name": f"{rf['name']}{sfx}_{sub['name']}",
+                                 "offset": rf_base + idx * rf_stride + int(str(sub["offset"]), 0)})
+    enums_map = spec.get("enums") or {}
+    for r in raw_regs:
         off = int(str(r["offset"]), 0)
         c = f"  /* {r['desc']} */" if r.get("desc") else ""
         L.append(f"#define {U}_{r['name'].upper()} {off:#06x}{c}")
+        for f in r.get("fields") or []:
+            enc = f.get("encode")
+            if isinstance(enc, str):
+                enc = enums_map.get(enc)
+            if isinstance(enc, dict):
+                for ek, ev in enc.items():
+                    L.append(f"#define {U}_{r['name'].upper()}_{f['name'].upper()}_{str(ek).upper()} {int(ev)}")
     L += ["", "#endif", ""]
     return "\n".join(L)
 

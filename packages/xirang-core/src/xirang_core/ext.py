@@ -58,6 +58,8 @@ class BusSpec:
     bind: str
     bindt: str
     manifest: str
+    manager: str = ""
+    manager_type: str = ""
 
 
 @dataclasses.dataclass(frozen=True)

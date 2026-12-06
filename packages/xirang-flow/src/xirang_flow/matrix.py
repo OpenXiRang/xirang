@@ -83,7 +83,8 @@ def digest(d: pathlib.Path) -> str:
 def run(pkg: Pkg, index: dict[str, Pkg], *, out: pathlib.Path,
         clean: bool = False, point: str | None = None,
         self_tb: bool = True, ws=None, assembly=None,
-        hooks_enabled: bool = True) -> Matrix:
+        hooks_enabled: bool = True, jobs: int = 1,
+        keep_going: bool = False, max_load: float | None = None) -> Matrix:
     if out.exists() and clean:
         shutil.rmtree(out)
     (out / GEN_HW).mkdir(parents=True, exist_ok=True)

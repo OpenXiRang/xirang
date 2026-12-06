@@ -88,6 +88,12 @@ def pinout_of(ctx: Ctx) -> tuple[list[dict], str]:
             elif exp_pin is not None and str(exp_pin).lower() != "auto":
                 pin_no = str(exp_pin)
                 alloc = "explicit"
+            if ov and ov.get("pad_cell"):
+                pc = ov["pad_cell"]
+                if direction == "output" and "in_pad" in pc:
+                    raise Bad(f"XR-PIN-002 {net}: 输出端点不得绑定到纯输入焊盘 {pc}")
+                if direction == "input" and "out_pad" in pc:
+                    raise Bad(f"XR-PIN-002 {net}: 输入端点不得绑定到纯输出焊盘 {pc}")
             if pin_no is not None:
                 if pin_no in used:
                     raise Bad(f"XR-PIN-001 物理引脚号 {pin_no} 被多个信号重复占用：{used[pin_no]} 与 {net}")
@@ -295,3 +301,36 @@ def to_skill(ctx: Ctx) -> str:
         "",
     ]
     return "\n".join(L)
+def pinout_freeze(ctx: Ctx, out_path: pathlib.Path | None = None) -> dict[str, str]:
+    """冻结当前生效引脚分配为 {net: pin} 映射并可选写入 pinout.yaml。"""
+    import yaml as _yaml
+    rows, _ = pinout_of(ctx)
+    mapping = {r["net"]: str(r["pin"]) for r in rows}
+    if out_path is not None:
+        out_path.write_text(_yaml.safe_dump(mapping, sort_keys=False), encoding="utf-8", newline="\n")
+    return mapping
+
+
+@target(name="kicad-sch", ext=".kicad_sch", desc="KiCad 8+ 板级参考原理图（含芯片符号与电源去耦骨架）")
+def to_kicad_sch(ctx: Ctx) -> str:
+    rows, src = pinout_of(ctx)
+    top = ctx.res.top
+    pins_sexp = "\n".join(
+        f'    (pin "{r["pin"]}" (uuid "00000000-0000-0000-0000-{idx:012d}"))'
+        for idx, r in enumerate(rows, 1)
+    )
+    return f"""(kicad_sch
+  (version 20231120)
+  (generator "xirang")
+  (paper "A4")
+  (title_block
+    (title "{top} Reference Schematic")
+    (comment 1 "Pinout: {src}")
+  )
+  (symbol (lib_id "{top}:{top}") (at 100 100 0)
+    (property "Reference" "U1" (at 100 80 0))
+    (property "Value" "{top}" (at 100 120 0))
+{pins_sexp}
+  )
+)
+"""

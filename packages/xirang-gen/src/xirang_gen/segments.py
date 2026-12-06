@@ -4,6 +4,7 @@
 跨段链接必须显式标明桥接、位宽转换或时钟域同步，否则当场报诊断码：
 - `XR-CONV-001`: 两段协议不同而未声明 `bridge`
 - `XR-CONV-002`: 两段数据/地址位宽不同而未声明 `width` 转换
+- `XR-CONV-003`: 突发或原子性被降级而未声明 `downgrade`
 - `XR-CDC-001`: 两段时钟域不同而未声明 `cdc: true`
 """
 import dataclasses
@@ -46,6 +47,7 @@ def validate_segments(pkg: Pkg, res: Resolved, pkgs: dict[str, Pkg] | None = Non
             "aw": spec.get("aw", default_aw),
             "dw": spec.get("dw", default_dw),
             "parent": parent,
+            "timeout": spec.get("timeout"),
             "instances": list(spec.get("instances") or []),
         }
 
@@ -77,12 +79,16 @@ def validate_segments(pkg: Pkg, res: Resolved, pkgs: dict[str, Pkg] | None = Non
         if s0["clock"] != s1["clock"] and not lnk.get("cdc"):
             raise Bad(f"XR-CDC-001 {pkg.name}: links[{idx}] 从 {src}({s0['clock']}) "
                       f"到 {dst}({s1['clock']}) 时钟域不同，需声明 cdc: true")
+        if lnk.get("kind") == "mem" and s1["bus"] in ("apb4", "axi4-lite", "wishbone", "tl-ul") and not lnk.get("downgrade"):
+            raise Bad(f"XR-CONV-003 {pkg.name}: links[{idx}] 突发存储口接到无突发总线 {s1['bus']}，需声明 downgrade: true")
         links_out.append({
             "from": src, "to": dst,
             "kind": lnk.get("kind", "bus"),
             "cdc": bool(lnk.get("cdc", False)),
             "bridge": lnk.get("bridge"),
             "width": lnk.get("width"),
+            "downgrade": bool(lnk.get("downgrade", False)),
+            "timeout": lnk.get("timeout"),
             "desc": lnk.get("desc", ""),
         })
 

@@ -8,7 +8,7 @@ from xirang_core.manifest import PH, Bad, Pkg, _syntaxes
 from xirang_core.sources import Sources, expand
 from xirang_core.when import match_when
 
-VIEWS = ("rtl", "sim", "syn")
+VIEWS = ("rtl", "sim", "fpga", "syn")
 # 命令行 `--flist` 给的，按包名追加在清单条目之后
 FLISTS: dict[str, list[pathlib.Path]] = {}
 OPS = {"eq": lambda a, b: a == b, "ne": lambda a, b: a != b, "ge": lambda a, b: a >= b,

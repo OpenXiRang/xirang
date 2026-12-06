@@ -1,15 +1,8 @@
 """导出 SystemRDL 2.0。
 
-我们的寄存器语义内核本来就是 SystemRDL，属性名一个没改，所以这份导出基本是
-换一层壳。**导的是已解出配置**：特性关掉的字段按构造不存在，位宽已经取值。
-
-一个导出器把整条 PeakRDL 生态变成下游——IP-XACT、UVM 寄存器模型、HTML 文档、
-C 头、SV regblock 都能从这份 `.rdl` 再生成。它们是 LGPL-3.0，当独立进程跑在
-我们的输出上，不构成链接。
-
-**不追求往返。** 与 OpenAPI 导 JSON Schema 一样，映射得上的单向导出即可。
-`legal:`（WARL）SystemRDL 没有对应属性，发成用户自定义属性 `xr_legal`，
-消费者不认就忽略，地址与字段不受影响。
+全面对齐 SystemRDL 2.0 语义：`enum`、寄存器数组 `[N] @ off += stride`、`alias`、
+`external mem`、`onwrite`（`woclr`/`woset`/`wot`/`wzs`/`wzc`）、`stickybit`、
+`singlepulse`、`hwclr`、`swwe`/`swwel` 及自定义 `xr_legal`。
 """
 import json
 
@@ -18,14 +11,10 @@ from .target import Ctx, target
 
 HEAD = """// 由 xirang 生成，勿手改。导的是已解出的那一份配置：
 // 关掉的特性在这里按构造不存在，参数已经取值。
-// WARL 走用户自定义属性 xr_legal；SystemRDL 2.0 没有管取值范围的属性。
 
 property xr_legal { type = string; component = field; };
 """
 
-
-# SystemRDL 2.0 的保留字。我们的字段名撞上它就得转义——`i2c` 的 `wr` 是第一个。
-# 转义用反斜杠，与 Verilog 同一招，解析回来还是原名。
 KEYWORDS = frozenset("""
 abstract accesswidth activehigh activelow addressing addrmap alias alignment all
 anded arbiter async bigendian bothedge bridge clock compact component componentwidth
@@ -44,19 +33,20 @@ underflow we wel woclr woset wot wr wzc wzs wzt xored
 def _id(name: str) -> str:
     return "\\" + name if name in KEYWORDS else name
 
+
 SW = {"rw": "rw", "r": "r", "w": "w"}
 HW = {"rw": "rw", "r": "r", "w": "w", "na": "na"}
 
 
 def _q(x: str) -> str:
-    """RDL 的字符串字面量：内层引号要转义，不然生成的是坏语法。"""
     return x.replace("\\", "\\\\").replace('"', '\\"')
 
 
-def _field(f: dict) -> str:
+def _field(f: dict, enums_map: dict) -> str:
     p = [f"sw = {SW.get(f['sw'], 'rw')};", f"hw = {HW.get(f['hw'], 'na')};"]
-    if f.get("woclr"):
-        p.append("onwrite = woclr;")
+    ow = f.get("onwrite") or ("woclr" if f.get("woclr") else None)
+    if ow:
+        p.append(f"onwrite = {ow};")
     if f.get("onread") in ("rclr", "rset"):
         p.append(f"onread = {f['onread']};")
     if f.get("swmod"):
@@ -65,6 +55,21 @@ def _field(f: dict) -> str:
         p.append("swacc = true;")
     if f.get("hwset"):
         p.append("hwset = true;")
+    if f.get("hwclr"):
+        p.append("hwclr = true;")
+    if f.get("stickybit"):
+        p.append("stickybit = true;")
+    if f.get("singlepulse"):
+        p.append("singlepulse = true;")
+    if f.get("counter"):
+        p.append("counter = true;")
+    if f.get("swwe"):
+        p.append(f"swwe = {_id(str(f['swwe']))};")
+    if f.get("swwel"):
+        p.append(f"swwel = {_id(str(f['swwel']))};")
+    enc = f.get("encode")
+    if isinstance(enc, str) and enc in enums_map:
+        p.append(f"encode = {_id(enc)};")
     if f.get("legal"):
         p.append(f'xr_legal = "{_q(json.dumps(f["legal"], separators=(",", ":")))}";')
     body = " ".join(p)
@@ -72,29 +77,54 @@ def _field(f: dict) -> str:
     return f"field {{ {body} }} {_id(f['name'])}[{f['hi']}:{f['lo']}]{rst};"
 
 
-def _regs(regs) -> list[str]:
+def _regs(regs, head: dict | None = None) -> list[str]:
+    head = head or {}
     L = []
+    enums_map = head.get("enums") or {}
+    for ename, emap in enums_map.items():
+        L.append(f"  enum {_id(ename)} {{")
+        for k, v in emap.items():
+            L.append(f"    {_id(str(k))} = {int(v)};")
+        L.append("  };")
     for r in regs:
-        L.append("  reg {")
+        alias_pfx = f"alias {_id(r.alias)} " if r.alias else ""
+        L.append(f"  {alias_pfx}reg {{")
         if r.desc:
             L.append(f'    desc = "{_q(r.desc)}";')
         L.append(f"    regwidth = {r.width};")
         for f in r.fields:
-            L.append("    " + _field(f))
-        L.append(f"  }} {_id(r.name)} @ {r.offset:#x};")
+            L.append("    " + _field(f, enums_map))
+        if r.arr:
+            cnt = int(r.arr["count"])
+            stride = int(str(r.arr["stride"]), 0)
+            L.append(f"  }} {_id(r.name)}[{cnt}] @ {r.offset:#x} += {stride:#x};")
+        else:
+            L.append(f"  }} {_id(r.name)} @ {r.offset:#x};")
+    for m in head.get("mems") or []:
+        moff = int(str(m.get("offset", 0)), 0)
+        depth = int(m.get("depth", 1))
+        width = int(m.get("width", 32))
+        sw = SW.get(m.get("sw", "rw"), "rw")
+        L += [
+            "  external mem {",
+            f"    mementries = {depth};",
+            f"    memwidth = {width};",
+            f"    sw = {sw};",
+            f"  }} {_id(m['name'])} @ {moff:#x};",
+        ]
     return L
 
 
 def _one(name: str, pkg, knobs: dict, disp: str) -> list[str]:
     regs, head = read(pkg, knobs)
-    if not regs:
+    if not regs and not head.get("mems"):
         return []
     L = [f"addrmap {_id(name)} {{"]
     if disp:
-        L.append(f'  name = "{disp}";')
+        L.append(f'  name = "{_q(disp)}";')
     if head.get("size"):
         L.append(f"  // size {head['size']:#x}")
-    L += _regs(regs)
+    L += _regs(regs, head)
     L.append("};")
     return L
 
@@ -121,9 +151,8 @@ def to_rdl(ctx: Ctx) -> str:
         return "\n".join(L).rstrip() + "\n"
 
     top = ctx.pkgs[ctx.res.top]
-    if not tops:                       # 叶子 IP：它自己就是那一份
-        knobs = {}
-        one = _one(ctx.res.top.replace("-", "_"), top, knobs,
+    if not tops:
+        one = _one(ctx.res.top.replace("-", "_"), top, {},
                    (top.ip.get("identity") or {}).get("display_name", ctx.res.top))
         return "\n".join(L + one) + "\n"
 

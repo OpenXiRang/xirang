@@ -46,12 +46,13 @@ def assemble_bundle(res: Resolved, pkgs: dict[str, Pkg], top_module: str, *,
                     ) -> tuple[str, dict[str, str], list[pathlib.Path]]:
     # none：片外没有总线口，片上总线只由片内的发起方驱动（无核交换机靠 SPI 从口桥管理）
     buses = all_buses()
-    ext = res.bus != "none"
+    neutral_bus = res.bus == "neutral"
+    ext = res.bus not in ("none", "neutral")
     if ext and res.bus not in buses:
-        raise Bad(f"本版装配只支持 {sorted(buses)} 与 none，收到 {res.bus}")
+        raise Bad(f"本版装配只支持 {sorted(buses)}、neutral 与 none，收到 {res.bus}")
     bus = buses.get(res.bus)
     root = pkgs[res.top]
-    validate_segments(root, res, pkgs)
+    seg_plan = validate_segments(root, res, pkgs)
     ctrl = (root.ip.get("contract") or {}).get("ctrl") or {}
     aw, dw = ctrl.get("aw", 32), ctrl.get("dw", 32)
     hexw = (aw + 3) // 4
@@ -165,7 +166,9 @@ def assemble_bundle(res: Resolved, pkgs: dict[str, Pkg], top_module: str, *,
             if inst.addr is None:
                 raise Bad(f"{inst.name} 没有地址，且它的包没有 regmap.yaml 的 base")
             span = inst.size or (1 << iaw)
-            ip_irqs = (p.ip.get("contract") or {}).get("irq", []) or []
+            inst_knobs = {k2: v2.value for k2, v2 in inst.values.items()}
+            ip_irqs = [iq for iq in ((p.ip.get("contract") or {}).get("irq", []) or [])
+                       if match_when(iq.get("when"), inst_knobs)]
             if len(ip_irqs) > 1 or any(iq.get("width") for iq in ip_irqs):
                 multi_irq = True
             if not ip_irqs:
@@ -195,7 +198,10 @@ def assemble_bundle(res: Resolved, pkgs: dict[str, Pkg], top_module: str, *,
                             f"narrow({inst.name}.{e.get('ctrl', 'regs')}), {one});")
                 k += 1
 
+        inst_knobs_pins = {k2: v2.value for k2, v2 in inst.values.items()}
         for s in e.get("pins") or []:
+            if not match_when(s.get("when"), inst_knobs_pins):
+                continue
             if s["type"] == MANAGER:
                 if (inst.name, s["name"]) not in piped:
                     mgrs.append(f"{inst.name}.{s['name']}")
@@ -212,7 +218,8 @@ def assemble_bundle(res: Resolved, pkgs: dict[str, Pkg], top_module: str, *,
     raw_exp = root.ip.get("exports")
     if raw_exp is not None:
         exp_items = raw_exp if isinstance(raw_exp, list) else (raw_exp.get("pins") or [])
-        ties = set((raw_exp.get("tie") or {}).keys()) if isinstance(raw_exp, dict) else set()
+        tie_map = (raw_exp.get("tie") or {}) if isinstance(raw_exp, dict) else {}
+        ties = set(tie_map.keys())
         unused = set(raw_exp.get("unused") or []) if isinstance(raw_exp, dict) else set()
         exported: set[tuple[str, str]] = set()
         for item in exp_items:
@@ -252,18 +259,22 @@ def assemble_bundle(res: Resolved, pkgs: dict[str, Pkg], top_module: str, *,
             pins_if.append(f"  interface {if_type} {nm};")
             pins_impl.append(f"  interface {nm} = {expr};")
 
-    if not k + ks:
+    pure_stream = (k + ks == 0) and res.bus == "none" and bool((root.ip.get("pipe") or []) or (root.ip.get("connect") or []))
+    if not (k + ks) and not pure_stream:
         raise Bad(f"{res.top} 的地址图是空的——至少要有一个带控制口的实例")
 
     # 片内连线。工具不认得信号的含义，只认「哪个实例的哪个方法」，路由写在
     # 装配清单的 connect 段里，这里只查名字、落成一条规则。名字认不出来就报错。
     wires = []
+    if raw_exp is not None and isinstance(raw_exp, dict):
+        for tidx, (tref, tval) in enumerate((raw_exp.get("tie") or {}).items()):
+            wires += [f"  rule tie_{tidx};", f"    {tref}({_lit(tval) if isinstance(tval, bool) else tval});", "  endrule", ""]
     names = {i.name for i in res.instances}
     all_decl_names = {s.get("name") for s in root.ip.get("instances") or []}
     # 发起口接会停顿的目标：四个方法的握手，是 mkPipe 一个模块的事，
     # 不是一条方法调用，所以跟 connect 分开写。
     for n3, c in enumerate(root.ip.get("pipe") or []):
-        unknown = set(c) - {"manager", "target", "desc"}
+        unknown = set(c) - {"manager", "target", "kind", "cdc", "skid", "fifo", "timeout", "as_target", "desc"}
         if unknown:
             raise Bad(f"pipe 第 {n3 + 1} 条有不认识的键 {sorted(unknown)}")
         for k2 in ("manager", "target"):
@@ -274,8 +285,24 @@ def assemble_bundle(res: Resolved, pkgs: dict[str, Pkg], top_module: str, *,
                 raise Bad(f"pipe 的 {k2} 指向不存在的实例 {who2}")
         if c.get("desc"):
             wires.append(f"  // {c['desc']}")
-        wires.append(f"  Empty pipe{n3} <- mkPipe({c['manager']}, "
-                     f"{c['target']});")
+        pkind = c.get("kind", "reg")
+        if pkind == "stream":
+            if c.get("cdc"):
+                wires.append(f"  Empty pipe{n3} <- mkStreamCdc({c['manager']}, {c['target']});")
+            elif c.get("skid"):
+                wires.append(f"  Empty pipe{n3} <- mkStreamSkidConnect({c['manager']}, {c['target']});")
+            else:
+                wires.append(f"  Empty pipe{n3} <- mkStreamConnect({c['manager']}, {c['target']});")
+        elif pkind == "mem":
+            wires.append(f"  Empty pipe{n3} <- mkMemPipe({c['manager']}, {c['target']});")
+        else:
+            tgt_expr = f"asTarget({c['target']})" if c.get("as_target") else c["target"]
+            if c.get("timeout"):
+                tgt_expr = f"mkRegTimeout({int(c['timeout'])}, {tgt_expr})"
+            if c.get("cdc"):
+                wires.append(f"  Empty pipe{n3} <- mkRegCdc({c['manager']}, {tgt_expr});")
+            else:
+                wires.append(f"  Empty pipe{n3} <- mkPipe({c['manager']}, {tgt_expr});")
         wires.append("")
     for n2, c in enumerate(root.ip.get("connect") or []):
         unknown = set(c) - {"from", "to", "args", "when", "desc"}
@@ -318,29 +345,48 @@ def assemble_bundle(res: Resolved, pkgs: dict[str, Pkg], top_module: str, *,
         wires += [f"  rule wire{n2}_{who};",
                   f"    {tgt}({call});",
                   "  endrule", ""]
-    ni = len(irqs) if multi_irq else (k + ks)
-    irq_if.append(f"  (* always_ready, result = \"irqs\" *) method Bit#({ni}) irqs;")
-    if ks or multi_irq:
-        # 设备分两条向量或存在多线中断之后 irqsOf 只看得见每设备 1 位，位号直接铺开。
-        # 没有慢设备且无多中断时仍走原式：一处等价改写会让全库装配的价目表统统作废。
-        # 这几行是语句不是子接口，得排在规则之前（P0032）。
-        irq_decl.append(f"  Vector#({ni}, Bool) irqv = newVector;")
-        irq_decl += [f"  irqv[{i}] = {x};" for i, x in enumerate(irqs)]
-        irq_impl.append(f"  method Bit#({ni}) irqs = pack(irqv);")
-    else:
-        irq_impl.append(f"  method Bit#({ni}) irqs = pack(irqsOf(devs));")
+    if root.ip.get("irq_ctrl") and irqs:
+        ic_tgt = root.ip["irq_ctrl"] if isinstance(root.ip["irq_ctrl"], str) else root.ip["irq_ctrl"].get("to")
+        if ic_tgt:
+            wires += ["  rule wire_irq_ctrl;", f"    {ic_tgt}(pack(irqv));", "  endrule", ""]
 
-    mkfab = (f"  RegTarget#({aw}, {dw}) fab <- mkFabricT(devs, slowv);" if ks
-             else f"  RegIf#({aw}, {dw}) fab <- mkFabric(devs);")
-    m = len(mgrs)
-    if not m and not ext:
-        raise Bad(f"{res.top} 写了 bus: none，片上却没有发起方——地址图上的设备谁也访问不到")
-    extmgr = [f"  Apb4Manager#({aw}, {dw}) extbus <- mkApb4Manager;"] if ext else []
-    if m and ext:
-        if res.bus != "apb4":
-            raise Bad(f"{res.top}: 多发起方装配的外部总线当前只支持 apb4，收到 {res.bus}")
-        mgrs.append("extbus.mgr")
-        m += 1
+    ni = len(irqs) if multi_irq else (k + ks)
+    if pure_stream:
+        ni = 0
+    if ni > 0:
+        irq_if.append(f"  (* always_ready, result = \"irqs\" *) method Bit#({ni}) irqs;")
+        if ks or multi_irq or root.ip.get("irq_ctrl"):
+            irq_decl.append(f"  Vector#({ni}, Bool) irqv = newVector;")
+            irq_decl += [f"  irqv[{i}] = {x};" for i, x in enumerate(irqs)]
+            irq_impl.append(f"  method Bit#({ni}) irqs = pack(irqv);")
+        else:
+            irq_impl.append(f"  method Bit#({ni}) irqs = pack(irqsOf(devs));")
+
+    if pure_stream:
+        fabric = ["  // pure-stream coreless assembly (no register fabric)"]
+        m = 0
+    else:
+        mkfab = (f"  RegTarget#({aw}, {dw}) fab <- mkFabricT(devs, slowv);" if ks
+                 else f"  RegIf#({aw}, {dw}) fab <- mkFabric(devs);")
+        if seg_plan.links:
+            seg_lines = ["  // segments: " + ", ".join(sorted(seg_plan.segments))]
+            for lidx, lnk in enumerate(seg_plan.links):
+                seg_lines.append(
+                    f"  // link[{lidx}]: {lnk['from']} -> {lnk['to']} "
+                    f"(kind={lnk['kind']}, cdc={lnk['cdc']}, bridge={lnk['bridge']}, width={lnk['width']})"
+                )
+            mkfab += "\n" + "\n".join(seg_lines)
+        m = len(mgrs)
+        if not m and not ext and not neutral_bus:
+            raise Bad(f"{res.top} 写了 bus: none，片上却没有发起方——地址图上的设备谁也访问不到")
+        extmgr = []
+        if ext:
+            mgr_t = bus.get("manager_type") or "Apb4Manager"
+            mgr_mk = bus.get("manager") or "mkApb4Manager"
+            extmgr = [f"  {mgr_t}#({aw}, {dw}) extbus <- {mgr_mk};"]
+        if m and ext:
+            mgrs.append("extbus.mgr")
+            m += 1
     if m and ks:
         # 会停顿的织体：仲裁住在 hwcore 的 mkArb 里，不在这里铺开。
         # 生成的顶层里不该有四十行自有 RTL——那既没人测，也违背「零自有 RTL」。
@@ -400,6 +446,10 @@ def assemble_bundle(res: Resolved, pkgs: dict[str, Pkg], top_module: str, *,
             fabric += [f"    {g}.ready(gnt[{i2}]);",
                        f"    {g}.resp(gnt[{i2}], mrsp[{i2}]);"]
         fabric.append("  endrule")
+    elif pure_stream:
+        pass
+    elif neutral_bus:
+        fabric = [mkfab]
     else:
         # 片上只有这一个发起方，慢织体可以直接接到 PREADY 上，不必再排一次队
         b2 = bus["bindt"] if ks else bus["bind"]
@@ -408,6 +458,13 @@ def assemble_bundle(res: Resolved, pkgs: dict[str, Pkg], top_module: str, *,
                   f"  {pins_t} sl <- {b2}(fab);"]
 
     ext_pins_t = bus_pins_type(bus["pins"], aw, dw, res.bus) if ext else ""
+    neutral_if = [f"  interface {'RegTarget' if ks else 'RegIf'}#({aw}, {dw}) regs;"] if neutral_bus and not pure_stream else []
+    neutral_impl = ["  interface regs = fab;"] if neutral_bus and not pure_stream else []
+    dev_decls = [] if pure_stream else [
+        f"  Vector#({k}, Device#({aw}, {dw})) devs = newVector;",
+        *devs,
+        *([f"  Vector#({ks}, SlowDevice#({aw}, {dw})) slowv = newVector;"] + slows if ks else []),
+    ]
     L = [
         f"package {top_module}Pkg;",
         "",
@@ -416,11 +473,15 @@ def assemble_bundle(res: Resolved, pkgs: dict[str, Pkg], top_module: str, *,
         "import Vector::*;",
         "import RegIf::*;",
         "import Fabric::*;",
+        *(["import Waist::*;"] if any(c.get("cdc") or c.get("timeout") or c.get("as_target") for c in (root.ip.get("pipe") or [])) or seg_plan.links else []),
+        *(["import Stream::*;"] if any(c.get("kind") == "stream" for c in (root.ip.get("pipe") or [])) else []),
+        *(["import MemIf::*;"] if any(c.get("kind") == "mem" for c in (root.ip.get("pipe") or [])) else []),
         *([f"import {bus['pkg']}::*;"] if ext else []),
         *imports,
         "",
         f"interface {top_module}Ifc;",
         *([f"  interface {ext_pins_t} bus;"] if ext else []),
+        *neutral_if,
         *pins_if,
         *irq_if,
         "endinterface",
@@ -431,10 +492,7 @@ def assemble_bundle(res: Resolved, pkgs: dict[str, Pkg], top_module: str, *,
         "",
         *decls,
         "",
-        f"  Vector#({k}, Device#({aw}, {dw})) devs = newVector;",
-        *devs,
-        *([f"  Vector#({ks}, SlowDevice#({aw}, {dw})) slowv = newVector;"] + slows
-          if ks else []),
+        *dev_decls,
         "",
         *fabric,
         "",
@@ -443,6 +501,7 @@ def assemble_bundle(res: Resolved, pkgs: dict[str, Pkg], top_module: str, *,
         # 规则要在方法与子接口之前：BSV 规定它们必须在块末（P0032）
         *wires,
         *([f"  interface bus = {'extbus.pins' if mgrs else 'sl'};"] if ext else []),
+        *neutral_impl,
         *pins_impl,
         *irq_impl,
         "endmodule",

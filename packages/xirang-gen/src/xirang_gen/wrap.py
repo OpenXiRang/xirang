@@ -8,18 +8,19 @@
 """
 from xirang_core import ext
 from xirang_core.manifest import Bad, Pkg, slow_ctrl
+from xirang_core.when import match_when
 
 # 每种总线：BSV 包名、引脚接口、绑定器、以及实现它的那个仓（面积记在那里）。
 # 加一种总线是往这张表加一行，同时注册进统一扩展注册表供插件覆盖或追加。
 BUSES = {
     "apb4": {"pkg": "Apb4", "pins": "Apb4SlavePins", "bind": "mkApb4Bind",
-             "bindt": "mkApb4BindT", "manifest": "amba"},
+             "bindt": "mkApb4BindT", "manager": "mkApb4Manager", "manager_type": "Apb4Manager", "manifest": "amba"},
     "axi4-lite": {"pkg": "Axi4Lite", "pins": "Axi4LiteSlavePins", "bind": "mkAxi4LiteBind",
-                  "bindt": "mkAxi4LiteBindT", "manifest": "amba"},
+                  "bindt": "mkAxi4LiteBindT", "manager": "mkAxi4LiteManager", "manager_type": "Axi4LiteManager", "manifest": "amba"},
     "wishbone": {"pkg": "Wishbone", "pins": "WbSlavePins", "bind": "mkWbBind",
-                 "bindt": "mkWbBindT", "manifest": "wishbone"},
+                 "bindt": "mkWbBindT", "manager": "mkWbManager", "manager_type": "WbManager", "manifest": "wishbone"},
     "tl-ul": {"pkg": "Tilelink", "pins": "TlulSlavePins", "bind": "mkTlulBind",
-              "bindt": "mkTlulBindT", "manifest": "tilelink"},
+              "bindt": "mkTlulBindT", "manager": "mkTlulManager", "manager_type": "TlulManager", "manifest": "tilelink"},
 }
 for _bname, _binfo in BUSES.items():
     ext.REGISTRY.register_bus(
@@ -33,6 +34,7 @@ def all_buses() -> dict[str, dict]:
         out[name] = {
             "pkg": spec.pkg, "pins": spec.pins, "bind": spec.bind,
             "bindt": spec.bindt, "manifest": spec.manifest,
+            "manager": spec.manager, "manager_type": spec.manager_type,
         }
     return out
 
@@ -116,12 +118,13 @@ def _shape(pkg: Pkg, vals):
                            for k in knobs if knobs[k]["kind"] == "feature"),
         "cap": pkg.name[:1].upper() + pkg.name[1:],
         "tag": "_".join(nums) if nums else "0",
-        "subs": b.get("pins") or [],
+        "subs": [p for p in (b.get("pins") or []) if match_when(p.get("when"), {k: v.value for k, v in vals.items()})],
         # 中立顶层是「独立流片的样子」，同步存储的样子就是会停顿的那个口。
         "ctrl_name": b["ctrl_slow"] if slow else b.get("ctrl", "regs"),
         "ctrl_type": "RegTarget" if slow else "RegIf",
         "irqs": [(i["name"], i.get("width"))
-                 for i in (pkg.ip.get("contract") or {}).get("irq", []) or []],
+                 for i in (pkg.ip.get("contract") or {}).get("irq", []) or []
+                 if match_when(i.get("when"), {k: v.value for k, v in vals.items()})],
     }
 
 

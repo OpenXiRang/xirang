@@ -83,3 +83,7 @@ def need(name: str) -> str:
 def survey() -> list[tuple[str, str, str]]:
     """(名字, 版本或「缺」, 拿它做什么)。"""
     return [(n, version(n) or "缺", t.what) for n, t in TOOLS.items()]
+
+def has_yowasp_yosys() -> bool:
+    import importlib.util
+    return importlib.util.find_spec("yowasp_yosys") is not None

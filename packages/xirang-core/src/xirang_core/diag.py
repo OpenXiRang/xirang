@@ -46,6 +46,15 @@ CHECKS: dict[str, Check] = dict([
     _c("XR-DEP-002", Level.error, "依赖的来源指过去，包名不是要的那个"),
     _c("XR-DEP-003", Level.error, "依赖声明了 git，本机却没有它的检出"),
     _c("XR-DEP-004", Level.error, "依赖的检出不在声明的 rev 上"),
+    _c("XR-DEP-006", Level.error, "叶子 IP 不得直接依赖总线包"),
+    _c("XR-SRC-005", Level.error, "源码含 CRLF 行尾，会毒化锁文件摘要"),
+    _c("XR-CDC-002", Level.error, "网表或清单存在未同步的跨时钟域路径"),
+    _c("XR-DFT-001", Level.error, "综合视图下内部衍生时钟或复位未受 DFT 旁路"),
+    _c("XR-ORD-001", Level.error, "跨平面写完成前提前触发中断或事件"),
+    _c("XR-LIC-001", Level.error, "流片树包含传染性或无许可证仓库"),
+    _c("XR-MAT-001", Level.error, "声明成熟度缺少对应的实测或测试证据"),
+    _c("XR-PIN-001", Level.error, "显式引脚分配冲突或越界"),
+    _c("XR-PIN-002", Level.error, "引脚方向或模式与焊盘单元不符"),
     _c("XR-DEP-005", Level.error, "依赖声明了 workspace: true，但工作区树中没有提供该包"),
     _c("XR-WS-001", Level.error, "工作区树或层目录存在循环引用"),
     _c("XR-WS-002", Level.error, "工作区声明的子工作区或层目录不存在"),
@@ -55,8 +64,9 @@ CHECKS: dict[str, Check] = dict([
     _c("XR-TASK-003", Level.error, "任务写得不对：键、名字或占位符"),
     _c("XR-TASK-004", Level.error, "任务跑挂了"),
     _c("XR-GEN-001", Level.error, "生成物与源描述漂移"),
-    _c("XR-CONV-001", Level.error, "位宽转换"),
-    _c("XR-CONV-002", Level.error, "突发或原子性被摊平"),
+    _c("XR-CONV-001", Level.error, "两段协议不同而未声明 bridge"),
+    _c("XR-CONV-002", Level.error, "两段位宽不同而未声明 width 转换"),
+    _c("XR-CONV-003", Level.error, "突发或原子性被降级而未声明 downgrade"),
     _c("XR-CDC-001", Level.error, "两端时钟域不同而没写 cdc"),
     _c("XR-FGN-001", Level.error, "黑盒声明里的端口，展开之后并不存在"),
     _c("XR-FGN-002", Level.error, "投影过去的参数，展开之后不是那个值"),
@@ -65,7 +75,7 @@ CHECKS: dict[str, Check] = dict([
     _c("XR-SRC-002", Level.error, "Flist 里的变量没有值"),
     _c("XR-SRC-003", Level.info, "Flist 的宏或目录被清单覆盖"),
     _c("XR-SRC-004", Level.error, "源码条目指向的文件不在"),
-    _c("XR-VIEW-001", Level.error, "视图名不是 rtl、sim、syn"),
+    _c("XR-VIEW-001", Level.error, "视图名不是 rtl、sim、fpga、syn"),
     _c("XR-MACRO-001", Level.error, "占位符指向不存在的旋钮，或不是档位旋钮"),
     _c("XR-MACRO-002", Level.error, "逐档映射漏了合法档位"),
     _c("XR-RCPT-001", Level.error, "顶层非打包数组端口长度为 0"),
@@ -185,3 +195,42 @@ def collect_layers(pkg=None, *, ws=None, assembly=None,
     if link is not None and link[1]:
         layers.append((f"链接 {link[0]}", link[1]))
     return layers
+def format_diagnostics(items: list[dict], fmt: str = "text") -> str:
+    """按 text / json / sarif 格式化诊断列表，支撑 GitHub Code Scanning 与机器解析。"""
+    import json
+
+    if fmt == "json":
+        return json.dumps({"diagnostics": items}, ensure_ascii=False, indent=2)
+    if fmt == "sarif":
+        results = []
+        for it in items:
+            loc = {}
+            if it.get("file"):
+                region = {"startLine": int(it.get("line") or 1)}
+                loc = {"physicalLocation": {
+                    "artifactLocation": {"uri": str(it["file"])},
+                    "region": region,
+                }}
+            results.append({
+                "ruleId": str(it.get("code") or "XR-DIAG"),
+                "level": "error" if it.get("level") == "error" else "warning",
+                "message": {"text": str(it.get("message") or "")},
+                **({"locations": [loc]} if loc else {}),
+            })
+        sarif = {
+            "version": "2.1.0",
+            "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+            "runs": [{
+                "tool": {"driver": {
+                    "name": "xirang",
+                    "rules": [{"id": k, "shortDescription": {"text": v.what}}
+                              for k, v in sorted(CHECKS.items())],
+                }},
+                "results": results,
+            }],
+        }
+        return json.dumps(sarif, ensure_ascii=False, indent=2)
+    return "\n".join(
+        f"[{it.get('level', 'info')}] {it.get('code', 'XR')}: {it.get('message', '')}"
+        for it in items
+    )

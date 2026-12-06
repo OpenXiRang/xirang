@@ -17,7 +17,7 @@ NAME = "workspace.yaml"
 TOP_KEYS = {
     "xirang-workspace", "members", "workspaces",
     "defaults", "deps", "env", "diagnostics",
-    "plugins", "hooks", "patch", "fragments", "__path__",
+    "plugins", "hooks", "patch", "fragments", "tasks", "__path__",
 }
 VERSION = 1
 
@@ -36,6 +36,7 @@ class Workspace:
     workspaces: list[str] = field(default_factory=list)
     deps: dict[str, object] = field(default_factory=dict)
     env: dict[str, object] = field(default_factory=dict)
+    tasks: dict[str, object] = field(default_factory=dict)
     children: list["Workspace"] = field(default_factory=list)
 
     @property
@@ -71,6 +72,9 @@ class Workspace:
 
     def effective_fragments(self) -> dict[str, dict]:
         return {k: dict(v) for k, v in self._merge_map("fragments").items()}
+
+    def effective_tasks(self) -> dict[str, dict]:
+        return {k: dict(v) for k, v in self._merge_map("tasks").items()}
 
     def effective_diagnostics(self) -> dict:
         out: dict = {}

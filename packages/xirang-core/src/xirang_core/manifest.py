@@ -95,7 +95,7 @@ TOP_KEYS = {*DIR_KEYS,
             "bus", "instances", "connect", "pipe", "test", "diagnostics",
             "targets", "tasks", "guards", "profiles", "chip", "dt", "asic",
             "plugins", "hooks", "exports", "segments", "links", "patch",
-            "fragments", "pinout", "__path__"}
+            "fragments", "pinout", "clocks", "resets", "dft", "irq_ctrl", "dma_ctrl", "dmas", "__path__"}
 ASIC_KEYS = {"core", "top", "frame", "mhz", "flow", "util", "skip", "signoff", "clock", "pads", "tie", "unused"}
 # ecc 只许跳过这三步：两道等价比对与时序优化
 ASIC_SKIPS = ("lec", "Timing optimization", "postRouteLec")
@@ -558,7 +558,7 @@ class Pkg:
             if not isinstance(views, dict):
                 raise Bad(f"{self.path}: foreign 的 views 要写成「视图: 覆盖」的表")
             if bad := sorted(set(views) - {"sim", "syn"}):
-                raise Bad(f"XR-VIEW-001 {self.path}: 视图 {bad} 不认识。视图只有 rtl、sim、syn，"
+                raise Bad(f"XR-VIEW-001 {self.path}: 视图 {bad} 不认识。视图只有 rtl、sim、fpga、syn，"
                           f"rtl 是基础，直接写在 foreign 段上")
             for k in ("rtl", "sim"):
                 if e.get(k) is not None:
@@ -1002,7 +1002,7 @@ class Pkg:
             for sname, sspec in segs.items():
                 if not isinstance(sspec, dict):
                     raise Bad(f"{self.path}: segments.{sname} 应是映射")
-                if bad := set(sspec) - {"bus", "clock", "aw", "dw", "instances", "parent"}:
+                if bad := set(sspec) - {"bus", "clock", "aw", "dw", "instances", "parent", "timeout"}:
                     raise Bad(f"{self.path}: segments.{sname} 有不认识的键 {sorted(bad)}")
                 for iname in sspec.get("instances") or []:
                     if insts and iname not in insts:
@@ -1013,7 +1013,7 @@ class Pkg:
             for idx, lnk in enumerate(lnks):
                 if not isinstance(lnk, dict) or "from" not in lnk or "to" not in lnk:
                     raise Bad(f"{self.path}: links[{idx}] 需写 from 与 to")
-                if bad := set(lnk) - {"from", "to", "kind", "cdc", "width", "bridge", "desc"}:
+                if bad := set(lnk) - {"from", "to", "kind", "cdc", "width", "bridge", "downgrade", "timeout", "desc"}:
                     raise Bad(f"{self.path}: links[{idx}] 有不认识的键 {sorted(bad)}")
         if (pat := ip.get("patch")) is not None:
             if not isinstance(pat, dict):

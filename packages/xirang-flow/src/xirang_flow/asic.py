@@ -236,6 +236,12 @@ def run(pkg: Pkg, res: Resolved, pkgs: dict[str, Pkg], out: pathlib.Path,
             rep["tail"] = (r.stdout or r.stderr or "")[-2000:]
         if spec["signoff"]:
             rep["signoff"] = spec["signoff"]
+        defs = sorted(out.rglob("*.def"))
+        nets = sorted(out.rglob("*_netlist.v")) or sorted(out.rglob("*.nl.v"))
+        if defs:
+            rep["def_path"] = str(defs[-1])
+        if nets:
+            rep["netlist_path"] = str(nets[-1])
         doc["ecc"] = rep
         doc["gate"] = [{"code": c, "what": w, "blocks": b} for c, w, b in gate(pkg, rep, ws=ws)]
     (out / "report.json").write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n",

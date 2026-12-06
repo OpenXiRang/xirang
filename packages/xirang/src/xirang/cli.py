@@ -402,6 +402,13 @@ def cmd_show(args) -> int:
 
 
 def cmd_tree(args) -> int:
+    if getattr(args, 'invert', False):
+        from xirang_ws.supply import reverse_tree
+        index = find.index(find.roots(args.path))
+        users = reverse_tree(args.top, index)
+        for u in users:
+            print(f'{args.top} <- {u}')
+        return 0
     res, _ = _resolve(args)
     print(f"{res.top}  {res.area_um2:,.2f} µm²")
     items = list(res.walk())
@@ -799,7 +806,10 @@ def cmd_test(args) -> int:
     else:
         rep = matrix.run(pkg, index, out=out, clean=args.clean,
                          point=args.point, self_tb=not args.no_self,
-                         ws=ws, hooks_enabled=hooks_enabled)
+                         ws=ws, hooks_enabled=hooks_enabled,
+                         jobs=getattr(args, 'jobs', 1),
+                         keep_going=getattr(args, 'keep_going', False),
+                         max_load=getattr(args, 'load', None))
     for q in rep.problems:
         print(f"  {BOLD}✘{OFF} {q}")
     if rep.problems:
@@ -926,6 +936,15 @@ def cmd_exec(args) -> int:
 
 
 def cmd_sync(args) -> int:
+    if getattr(args, 'offline', False):
+        from xirang_ws.supply import sync_workspace_offline
+        vdir = pathlib.Path(args.vendor_dir or 'vendor')
+        ok, errs = sync_workspace_offline(vdir)
+        for e in errs:
+            print(f'  ✘ {e}')
+        if ok:
+            print(f'offline sync 完成：{vdir}')
+        return 0 if ok else 1
     search, ws, idx = find.open_(args.path)
     vdir = pathlib.Path(args.venv) if args.venv else ((ws.root if ws else search[0]) / wsenv.VENV_DIR)
     problems = wsenv.sync_workspace(ws, idx, venv_dir=None if args.check else vdir, tools_probe=_tools_probe)
@@ -995,6 +1014,101 @@ def cmd_asic(args) -> int:
     return 1 if stop else 0
 
 
+
+
+def cmd_vendor(args) -> int:
+    from xirang_ws.supply import vendor_workspace
+    _, _, idx = find.open_(args.path)
+    dest = vendor_workspace(idx, pathlib.Path(args.out or "vendor"))
+    print(f"vendor 完成：{len(idx)} 个包 -> {dest}")
+    return 0
+
+
+def cmd_update(args) -> int:
+    from xirang_ws.supply import update_lock
+    _, _, idx = find.open_(args.path)
+    if args.top not in idx:
+        raise Bad(f"找不到包 {args.top}")
+    info = update_lock(idx[args.top], idx)
+    print(f"update 完成：{info['lockfile']} (changed={info['changed']})")
+    return 0
+
+
+def cmd_audit(args) -> int:
+    from xirang_core.diag import format_diagnostics
+    from xirang_ws.supply import audit_workspace
+    _, _, idx = find.open_(args.path)
+    items = audit_workspace(idx, view=getattr(args, "view", "syn"))
+    fmt = getattr(args, "format", "text")
+    if items or fmt != "text":
+        print(format_diagnostics(items, fmt=fmt))
+    else:
+        print(f"audit 通过：{len(idx)} 个包")
+    return 1 if any(i.get("level") == "error" for i in items) else 0
+
+
+def cmd_reprotest(args) -> int:
+    from xirang_ws.supply import reprotest
+    _, _, idx = find.open_(args.path)
+    if args.top not in idx:
+        raise Bad(f"找不到包 {args.top}")
+    ok, info = reprotest(idx[args.top], idx)
+    print(f"reprotest {'PASS' if ok else 'FAIL'}: {info['run1']} vs {info['run2']}")
+    return 0 if ok else 1
+
+
+def cmd_pinout(args) -> int:
+    from xirang_out.hw import pinout_freeze, pinout_of
+    res, pkgs = _resolve(args)
+    ctx = Ctx(res=res, pkgs=pkgs)
+    if getattr(args, "freeze", False):
+        outp = pathlib.Path(args.out or "pinout.yaml")
+        m = pinout_freeze(ctx, outp)
+        print(f"pinout 已冻结：{len(m)} 脚 -> {outp}")
+        return 0
+    rows, src = pinout_of(ctx)
+    print(f"pinout 来源：{src}")
+    for r in rows:
+        print(f"  {r['pin']:>3}  {r['net']:<24} {r['direction']:<14} {r['pad_cell']}")
+    return 0
+
+
+def cmd_clean(args) -> int:
+    from xirang_ws.supply import clean_artifacts
+    removed = clean_artifacts(pathlib.Path(args.dir or ".").resolve())
+    print(f"clean 完成：移除 {len(removed)} 处")
+    return 0
+
+
+def cmd_schema(args) -> int:
+    import json as _json
+    from xirang_core.schema import export_schemas
+    schemas = export_schemas()
+    if args.out:
+        outd = pathlib.Path(args.out)
+        outd.mkdir(parents=True, exist_ok=True)
+        for fn, sc in schemas.items():
+            (outd / fn).write_text(_json.dumps(sc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        print(f"schema 已写出到 {outd}")
+    else:
+        print(_json.dumps(schemas, indent=2, ensure_ascii=False))
+    return 0
+
+
+def cmd_dse(args) -> int:
+    import json as _json
+    from xirang_ws.supply import dse_search
+    _, _, idx = find.open_(args.path)
+    if args.top not in idx:
+        raise Bad(f"找不到包 {args.top}")
+    best = dse_search(idx[args.top], idx, max_um2=args.max_um2, min_mhz=args.min_mhz)
+    if best is None:
+        print("dse: 无满足预算的合法配置")
+        return 1
+    print(_json.dumps(best, indent=2, ensure_ascii=False))
+    return 0
+
+
 def main(argv=None) -> int:
     # 长命令 xirang、短命令 ran 是同一个入口，用哪个名字调就报哪个名字
     ap = argparse.ArgumentParser(prog=pathlib.Path(sys.argv[0]).name or "xirang",
@@ -1003,6 +1117,7 @@ def main(argv=None) -> int:
     ap.add_argument("--plugin", action="append", default=[],
                     help="加载插件模块或 .py 文件，可多次给")
     ap.add_argument("--no-hooks", action="store_true", help="禁用所有工作流 Hook")
+    ap.add_argument("--format", choices=["text", "json", "sarif"], default="text", help="诊断输出格式")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     def common(p):
@@ -1058,12 +1173,17 @@ def main(argv=None) -> int:
     ins.set_defaults(fn=cmd_inspect)
 
     t = sub.add_parser("tree", help="装配层次")
-    common(t); t.set_defaults(fn=cmd_tree)
+    common(t)
+    t.add_argument("-i", "--invert", action="store_true", help="包级反向依赖溯源"); t.set_defaults(fn=cmd_tree)
 
     wr = sub.add_parser("wrap", help="给叶子 IP 生成扁平端口顶层")
     common(wr); wr.add_argument("-o", "--out"); wr.set_defaults(fn=cmd_wrap)
 
-    n = sub.add_parser("new", help="从模板铺一个新仓")
+    n = sub.add_parser("new", help="从模板或外部标准铺一个新仓")
+    n.add_argument("--from-rdl", help="从 SystemRDL 2.0 导入")
+    n.add_argument("--from-ipxact", help="从 IP-XACT XML 导入")
+    n.add_argument("--from-svd", help="从 CMSIS-SVD 导入")
+    n.add_argument("--from-flist", help="从 .f flist 导入黑盒骨架")
     n.add_argument("name", nargs="?", help="包名，省略则交互问")
     n.add_argument("-t", "--template", help="模板，如 ip/regmap")
     n.add_argument("--dir", help="铺到哪，默认当前目录下的同名目录")
@@ -1124,6 +1244,8 @@ def main(argv=None) -> int:
     sy = sub.add_parser("sync", help="同步并校验工作区树、git 检出与锁文件")
     sy.add_argument("--venv", help="隔离环境目录")
     sy.add_argument("--check", action="store_true", help="只检查不刷新环境")
+    sy.add_argument("--offline", action="store_true", help="从 vendor/ 离线校验")
+    sy.add_argument("--vendor-dir", help="离线 vendor 目录")
     sy.set_defaults(fn=cmd_sync)
 
     vn = sub.add_parser("venv", help="创建或校验隔离硬件工具链环境（uv venv 语义）")
@@ -1160,6 +1282,9 @@ def main(argv=None) -> int:
     ts.add_argument("--point", help="只跑矩阵里的某一个点")
     ts.add_argument("--no-self", action="store_true", help="跳过各仓自己的行为测试")
     ts.add_argument("--clean", action="store_true", help="先清掉输出目录")
+    ts.add_argument("-j", "--jobs", type=int, default=1, help="并发测试数")
+    ts.add_argument("-k", "--keep-going", action="store_true", help="出错继续")
+    ts.add_argument("-l", "--load", type=float, help="系统负载上限")
     ts.set_defaults(fn=cmd_test)
 
     b = sub.add_parser("recal", help="重测价目表并回填")
@@ -1193,6 +1318,43 @@ def main(argv=None) -> int:
                    help="干跑：只打印构建步骤、输入与 Hook，不生成也不综合")
     b.add_argument("--json", action="store_true", help="配合 --plan 输出 JSON")
     b.set_defaults(fn=cmd_build)
+
+
+    vn_p = sub.add_parser("vendor", help="物化全工作区离线依赖至 vendor/")
+    vn_p.add_argument("-o", "--out", help="输出目录，默认 vendor")
+    vn_p.set_defaults(fn=cmd_vendor)
+
+    up_p = sub.add_parser("update", help="受控更新锁文件")
+    up_p.add_argument("top")
+    up_p.set_defaults(fn=cmd_update)
+
+    au_p = sub.add_parser("audit", help="流片许可证、成熟度与源码合规审计")
+    au_p.add_argument("--view", default="syn", choices=["rtl", "sim", "fpga", "syn", "asic"])
+    au_p.set_defaults(fn=cmd_audit)
+
+    rp_p = sub.add_parser("reprotest", help="双路径可复现性逐字节校验")
+    rp_p.add_argument("top")
+    rp_p.set_defaults(fn=cmd_reprotest)
+
+    po_p = sub.add_parser("pinout", help="查看或冻结参考管脚分配")
+    common(po_p)
+    po_p.add_argument("--freeze", action="store_true", help="冻结写入 pinout.yaml")
+    po_p.add_argument("-o", "--out", help="输出文件，默认 pinout.yaml")
+    po_p.set_defaults(fn=cmd_pinout)
+
+    cl_p = sub.add_parser("clean", help="清理 build 与缓存")
+    cl_p.add_argument("--dir", help="目标目录")
+    cl_p.set_defaults(fn=cmd_clean)
+
+    sc_p = sub.add_parser("schema", help="导出 JSON Schema")
+    sc_p.add_argument("-o", "--out", help="输出目录")
+    sc_p.set_defaults(fn=cmd_schema)
+
+    ds_p = sub.add_parser("dse", help="预算驱动设计空间自动选配")
+    ds_p.add_argument("top")
+    ds_p.add_argument("--max-um2", type=float, help="面积上限")
+    ds_p.add_argument("--min-mhz", type=float, help="最低频率 MHz")
+    ds_p.set_defaults(fn=cmd_dse)
 
     args = ap.parse_args(argv)
     # 任务里回调息壤（整片测试先 ran asic 出 .v）要看到同一个工作区，所以带上这次的搜索路径。
