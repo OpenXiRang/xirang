@@ -117,6 +117,7 @@ def ports(text: str, module: str) -> list[Port]:
 
 
 _NAMED_CONN = re.compile(r"\.(" + _ID + r")\s*\(([^)]*)\)")
+_FUNC_TASK = re.compile(r"^\s*(?:function|task)\b.*?^\s*end(?:function|task)\b", re.M | re.S)
 
 
 def dangling_inputs(text: str, top: str, *, ignore: set[str] | None = None) -> list[str]:
@@ -126,10 +127,14 @@ def dangling_inputs(text: str, top: str, *, ignore: set[str] | None = None) -> l
     bodies: dict[str, str] = {}
     for m in re.finditer(rf"^module\s+({_ID})\s*\((.*?)\);(.*?)^endmodule",
                          text, re.M | re.S):
-        mname, body = m.group(1), m.group(3)
+        mname, header, body = m.group(1), m.group(2), m.group(3)
+        header_ports = {p.strip() for p in header.replace("\n", " ").split(",") if p.strip()}
+        body_no_fn = _FUNC_TASK.sub("", body)
         bodies[mname] = body
         mod_inputs[mname] = {
-            d.group(4) for d in DECL.finditer(body) if d.group(1) == "input"
+            d.group(4)
+            for d in DECL.finditer(body_no_fn)
+            if d.group(1) == "input" and d.group(4) in header_ports
         }
 
     bad: list[str] = []
