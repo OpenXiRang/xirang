@@ -162,7 +162,7 @@ def assemble_bundle(res: Resolved, pkgs: dict[str, Pkg], top_module: str, *,
                      f"{inst.name} <- {e['module']}({e['config_type']} {{ {args} }});")
 
         # 没有控制口的实例（核）不进地址图，只出现在发起方那一侧
-        if shape != "none":
+        if shape != "none" and inst.ctrl:
             if inst.addr is None:
                 raise Bad(f"{inst.name} 没有地址，且它的包没有 regmap.yaml 的 base")
             span = inst.size or (1 << iaw)

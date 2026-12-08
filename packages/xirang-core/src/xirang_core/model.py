@@ -37,6 +37,7 @@ class Instance:
     of: str
     values: dict[str, Value]
     addr: int | None = None
+    ctrl: bool = True
     size: int | None = None
     bus: str | None = None
     area_um2: float = 0.0

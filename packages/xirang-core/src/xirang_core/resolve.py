@@ -307,6 +307,7 @@ def resolve(top: str, search: list[pathlib.Path],
             pin_map = {str(k): str(v) for k, v in raw_pins.items()} if isinstance(raw_pins, dict) else {}
             inst = Instance(name=spec["name"], of=spec["of"], values=vals,
                             addr=int(str(addr), 0) if addr is not None else None,
+                            ctrl=bool(spec.get("ctrl", True)),
                             size=int(str(size), 0) if size is not None else None,
                             bus=spec.get("bus", bus),
                             space=str(spec.get("space", "mmio")),
