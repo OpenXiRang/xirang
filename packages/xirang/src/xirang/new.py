@@ -71,7 +71,31 @@ def _land(rel: pathlib.Path, v: dict) -> pathlib.Path:
     return out.with_name(out.name[:-3]) if out.name.endswith(".in") else out
 
 
-def plan_files(template: str, name: str) -> tuple[dict, set]:
+def _extra_ci_files(name: str, eda: str, mlvp: bool, os_matrix: bool) -> dict[pathlib.Path, bytes]:
+    out: dict[pathlib.Path, bytes] = {}
+    if eda:
+        tools = {t.strip() for t in eda.split(",") if t.strip()}
+        flags = "\n".join(f"      {t}: true" for t in sorted(tools))
+        out[pathlib.Path(".github/workflows/eda.yml")] = (
+            f"name: eda\non: [workflow_dispatch]\njobs:\n  eda:\n"
+            f"    uses: Tape-Out/.github/.github/workflows/eda-sim.yml@main\n    with:\n"
+            f"{flags}\n      test_cmd: ran test {name}\n"
+        ).encode()
+    if mlvp:
+        out[pathlib.Path(".github/workflows/mlvp.yml")] = (
+            "name: mlvp\non: [workflow_dispatch]\njobs:\n  mlvp:\n"
+            "    uses: Tape-Out/.github/.github/workflows/mlvp-verify.yml@main\n"
+        ).encode()
+    if os_matrix:
+        out[pathlib.Path(".github/workflows/os-matrix.yml")] = (
+            "name: os-matrix\non:\n  schedule:\n    - cron: \"17 5 1,16 * *\"\n"
+            "  workflow_dispatch:\njobs:\n  os:\n"
+            "    uses: Tape-Out/.github/.github/workflows/os-matrix.yml@main\n"
+        ).encode()
+    return out
+
+
+def plan_files(template: str, name: str, *, eda: str = "", mlvp: bool = False, os_matrix: bool = False) -> tuple[dict, set]:
     root, doc = load()
     if template not in doc["templates"]:
         raise Bad(f"XR-NEW-002 没有模板 {template!r}。可选："
@@ -97,6 +121,7 @@ def plan_files(template: str, name: str) -> tuple[dict, set]:
                                   v, f"{r.name}/{f.relative_to(r)}").encode()
             except UnicodeDecodeError:
                 files[out] = f.read_bytes()
+    files.update(_extra_ci_files(name, eda, mlvp, os_matrix))
     return files, dirs
 
 
@@ -214,7 +239,13 @@ def cmd_new(args) -> int:
     name, template = ask(doc, args.name, args.template)
     dest = pathlib.Path(args.dir) if args.dir else pathlib.Path.cwd() / name
 
-    files, dirs = plan_files(template, name)     # 全渲染到内存
+    files, dirs = plan_files(
+        template,
+        name,
+        eda=getattr(args, "eda", ""),
+        mlvp=getattr(args, "mlvp", False),
+        os_matrix=getattr(args, "os_matrix", False),
+    )
     write(files, dirs, dest)                     # 全过才落盘
     note = init_vcs(dest, args.vcs)
 

@@ -1190,6 +1190,9 @@ def main(argv=None) -> int:
     n.add_argument("--list", action="store_true", help="只列模板")
     n.add_argument("--vcs", default="git", choices=["git", "svn", "none"],
                    help="初始化哪种版本库，默认 git")
+    n.add_argument("--eda", default="", help="可选 EDA/仿真器工作流，如 verilator,ghdl,yosys")
+    n.add_argument("--mlvp", action="store_true", help="生成可选 MLVP/picker/toffee 验证工作流")
+    n.add_argument("--os-matrix", action="store_true", help="生成可选 OS/RTOS/Difftest 矩阵工作流")
     n.set_defaults(fn=cmd_new)
 
     e = sub.add_parser("export", help="导出可再导入的完整配置")
