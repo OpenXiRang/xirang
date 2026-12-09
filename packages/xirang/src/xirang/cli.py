@@ -492,8 +492,8 @@ def cmd_wrap(args) -> int:
     pkg = index[args.top]
     if pkg.is_assembly:
         raise Bad(f"{args.top} 是装配，它本身就是顶层，不需要 wrap")
-    if pkg.is_library:
-        raise Bad(f"{args.top} 是库包，不会被例化，也就没有端口")
+    if pkg.is_library or pkg.is_target:
+        raise Bad(f"{args.top} 是库包或目标包，不会被例化，也就没有端口")
 
     cli = _sets(args, pkg)
 
@@ -801,9 +801,10 @@ def cmd_test(args) -> int:
     out = pathlib.Path(args.out or "test").resolve()
     hooks_enabled = not getattr(args, "no_hooks", False)
 
-    if pkg.is_library:
+    if pkg.is_library or pkg.is_target:
         rep = gate.library(pkg, index, out=out, clean=args.clean)
-        print(f"{BOLD}{pkg.name}{OFF}  库包，{len(rep.rows)} 份行为测试")
+        role_lbl = "目标提供者" if pkg.is_target else "库包"
+        print(f"{BOLD}{pkg.name}{OFF}  {role_lbl}，{len(rep.rows)} 份行为测试")
         if not rep.rows:
             print("  没有 htest/，只做类型检查")
             return 0

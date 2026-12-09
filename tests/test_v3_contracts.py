@@ -323,3 +323,30 @@ def test_shoumu_sdk_and_ecosystem_importers(tmp_path: pathlib.Path):
     pu = tmp_path / "Bender.yml"
     pu.write_text("package:\n  name: pulp_uart\nsources:\n  - rtl/uart.sv\n", encoding="utf-8")
     assert importers.import_pulp(pu)["emit"][0]["ports"][0]["profile"] == "obi"
+
+
+def test_target_kind_library_driver_and_noprice(tmp_path):
+    from xirang_area.check import noprice
+    from xirang_core.resolve import resolve
+
+    tdir = _write_pkg(tmp_path / "pdkdemo", {
+        "name": "pdkdemo",
+        "version": "0.1.0",
+        "spec": "2.0",
+        "kind": "target",
+        "provides": ["tech.sram"],
+    })
+    tpkg = Pkg(tdir)
+    assert tpkg.is_target
+    assert tpkg.targets() == {"library": {"driver": "library"}}
+    assert noprice(tpkg) == []
+
+    _write_pkg(tmp_path / "soc", {
+        "name": "soc",
+        "version": "0.1.0",
+        "spec": "2.0",
+        "bus": "apb4",
+        "instances": [{"name": "t0", "of": "pdkdemo"}],
+    })
+    with pytest.raises(Bad):
+        resolve("soc", [tmp_path])

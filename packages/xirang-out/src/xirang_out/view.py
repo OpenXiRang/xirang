@@ -155,6 +155,7 @@ def deps(res: Resolved, pkgs: dict[str, Pkg]) -> str:
         pk = idx.get(name)
         ver = pk.ip.get("version", "?") if pk else "缺"
         kind = ("装配" if pk and pk.is_assembly else
+                "目标" if pk and getattr(pk, "is_target", False) else
                 "库" if pk and pk.is_library else "IP" if pk else "找不到")
         bar = "" if top else ("└─ " if last else "├─ ")
         again = " …" if name in seen else ""
@@ -191,7 +192,7 @@ def pins(res: Resolved, pkgs: dict[str, Pkg]) -> str:
 def show(pk: Pkg, idx: dict[str, Pkg]) -> str:
     """一个包的详情。像 pip show：先看得清一个，再谈装配。"""
     ident = pk.ip.get("identity") or {}
-    kind = "装配" if pk.is_assembly else ("库" if pk.is_library else "IP")
+    kind = "装配" if pk.is_assembly else ("目标" if getattr(pk, "is_target", False) else ("库" if pk.is_library else "IP"))
     L = [f"{pk.name}  {pk.ip.get('version', '?')}  {kind} · "
          f"成熟度 {ident.get('maturity', '—')}",
          f"  {ident.get('summary', '')}",

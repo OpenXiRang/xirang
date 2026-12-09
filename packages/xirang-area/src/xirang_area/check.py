@@ -74,7 +74,7 @@ def noprice(pkg: Pkg) -> list[str]:
     照样该在我们自己的工具里当一等公民。所以它默认只报不挡（`XR-AREA-006` 是 info），
     要挡的人自己把级别调上去。
     """
-    if pkg.is_library or pkg.is_assembly or (pkg.ip.get("area") or {}):
+    if pkg.is_library or getattr(pkg, "is_target", False) or pkg.is_assembly or (pkg.ip.get("area") or {}):
         return []
     return ["没有价目表——面积未知，不是面积为零"]
 

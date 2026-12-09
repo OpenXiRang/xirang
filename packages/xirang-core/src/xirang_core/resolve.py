@@ -262,9 +262,9 @@ def resolve(top: str, search: list[pathlib.Path],
             if (w := spec.get("when")) is not None and not match_when(w, ctx_here):
                 continue
             sub = _find_pkg(spec["of"], search)
-            if sub.is_library:
-                raise Bad(f"{spec['name']} 例化了库包 {spec['of']}——"
-                          f"库包只贡献源码，不会被例化")
+            if sub.is_library or sub.is_target:
+                raise Bad(f"{spec['name']} 例化了库包或目标包 {spec['of']}——"
+                          f"仅贡献源码或物理目标，不会被例化")
             origin = where(pkg.ip, "instances", pkg.path)
             own, desc = _split(spec.get("with", {}), origin)
             # 祖先传下来的覆盖优先于本层的 with——它来自更高的层，且自带来源

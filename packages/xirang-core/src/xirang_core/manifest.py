@@ -458,7 +458,7 @@ class Pkg:
 
     def _guess(self) -> dict[str, dict]:
         """一个包可以有好几个目标：`uart` 既出寄存器组，也出扁平端口顶层。"""
-        if self.is_library:
+        if self.is_library or self.is_target:
             return {"library": {"driver": "library"}}
         if self.is_assembly:
             return {"assembly": {"driver": "assembly"}}
