@@ -54,7 +54,7 @@ def sim(top: str, src: pathlib.Path, path: str,
     if r.returncode != 0:
         return False, (r.stdout + r.stderr)[-3000:]
     exe = work / f"run_{top}"
-    r = _run(["bsc", "-sim", "-e", top, "-o", str(exe), *d])
+    r = _run(["bsc", *RTS, "-sim", "-e", top, "-o", str(exe), *d])
     if r.returncode != 0:
         return False, (r.stdout + r.stderr)[-3000:]
     r = _run([str(exe)], timeout=600)
