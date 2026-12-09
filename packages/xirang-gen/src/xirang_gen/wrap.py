@@ -19,8 +19,16 @@ BUSES = {
                   "bindt": "mkAxi4LiteBindT", "manager": "mkAxi4LiteManager", "manager_type": "Axi4LiteManager", "manifest": "amba"},
     "wishbone": {"pkg": "Wishbone", "pins": "WbSlavePins", "bind": "mkWbBind",
                  "bindt": "mkWbBindT", "manager": "mkWbManager", "manager_type": "WbManager", "manifest": "wishbone"},
+    "litex-csr": {"pkg": "LiteCsr", "pins": "LiteCsrSlavePins", "bind": "mkLiteCsrBind",
+                  "bindt": "mkLiteCsrBindT", "manager": "mkLiteCsrManager", "manager_type": "LiteCsrManager", "manifest": "wishbone"},
     "tl-ul": {"pkg": "Tilelink", "pins": "TlulSlavePins", "bind": "mkTlulBind",
               "bindt": "mkTlulBindT", "manager": "mkTlulManager", "manager_type": "TlulManager", "manifest": "tilelink"},
+    "obi": {"pkg": "Obi", "pins": "ObiSlavePins", "bind": "mkObiBind",
+            "bindt": "mkObiBindT", "manager": "mkObiManager", "manager_type": "ObiManager", "manifest": "obi"},
+    "regbus": {"pkg": "Regbus", "pins": "RegbusSlavePins", "bind": "mkRegbusBind",
+               "bindt": "mkRegbusBindT", "manager": "mkRegbusManager", "manager_type": "RegbusManager", "manifest": "obi"},
+    "avalon-mm": {"pkg": "Avalon", "pins": "AvmmSlavePins", "bind": "mkAvmmBind",
+                  "bindt": "mkAvmmBindT", "manager": "mkAvmmManager", "manager_type": "AvmmManager", "manifest": "avalon"},
 }
 for _bname, _binfo in BUSES.items():
     ext.REGISTRY.register_bus(

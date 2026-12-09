@@ -133,6 +133,16 @@ def assemble_bundle(res: Resolved, pkgs: dict[str, Pkg], top_module: str, *,
                                  f"{ep_attr}View({inst.name}.{ep_attr}));")
                     if (inst.name, ep_attr) not in piped:
                         mgrs.append(mgr_name)
+                elif ep.kind == "transaction" and ep.role == "target" and ep.profile in profs and inst.addr is not None:
+                    pf = profs[ep.profile]
+                    tgt_name = f"{inst.name}_{ep_attr}_tgt"
+                    span = inst.size or 0x1000
+                    decls.append(f"  RegTarget#(32, 32) {tgt_name} <- {pf.adapter}("
+                                 f"{ep_attr}View({inst.name}.{ep_attr}));")
+                    slows.append(f"  slowv[{ks}] = slowDevice({aw}'h{inst.addr:0{hexw}X}, "
+                                 f"{aw}'h{span:0{hexw}X}, {tgt_name}, tagged Invalid);")
+                    irqs.append("False")
+                    ks += 1
                 elif ep.kind == "physical":
                     inst_pins[(inst.name, ep_attr)] = (
                         f"{bvi.camel(p.name)}{bvi.camel(ep.name)}",

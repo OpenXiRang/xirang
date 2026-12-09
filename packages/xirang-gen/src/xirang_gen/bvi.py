@@ -58,12 +58,73 @@ _TLUL = (("a_valid", "in", 1, None), ("a_opcode", "in", 3, None), ("a_param", "i
          ("d_sink", "out", 1, 0), ("d_denied", "out", 1, 0), ("d_data", "out", 32, None),
          ("d_corrupt", "out", 1, 0), ("d_ready", "in", 1, None))
 
+_OBI_MGR = (("req", "out", 1, None), ("we", "out", 1, None), ("be", "out", 4, 0xF),
+            ("addr", "out", 32, None), ("wdata", "out", 32, None), ("gnt", "in", 1, None),
+            ("rvalid", "in", 1, None), ("rdata", "in", 32, None), ("err", "in", 1, 0))
+
+_OBI_TGT = (("req", "in", 1, None), ("we", "in", 1, None), ("be", "in", 4, 0xF),
+            ("addr", "in", 32, None), ("wdata", "in", 32, None), ("gnt", "out", 1, None),
+            ("rvalid", "out", 1, None), ("rdata", "out", 32, None), ("err", "out", 1, 0))
+
+_REGBUS_TGT = (("valid", "in", 1, None), ("write", "in", 1, None), ("addr", "in", 32, None),
+               ("wdata", "in", 32, None), ("wstrb", "in", 4, 0xF), ("ready", "out", 1, 1),
+               ("rdata", "out", 32, None), ("error", "out", 1, 0))
+
+_WB_MGR = (("cyc_o", "out", 1, None), ("stb_o", "out", 1, None), ("we_o", "out", 1, None),
+           ("adr_o", "out", 32, None), ("dat_o", "out", 32, None), ("sel_o", "out", 4, 0xF),
+           ("ack_i", "in", 1, None), ("err_i", "in", 1, 0), ("stall_i", "in", 1, 0),
+           ("dat_i", "in", 32, None))
+
+_WB_TGT = (("cyc_i", "in", 1, None), ("stb_i", "in", 1, None), ("we_i", "in", 1, None),
+           ("adr_i", "in", 32, None), ("dat_i", "in", 32, None), ("sel_i", "in", 4, 0xF),
+           ("ack_o", "out", 1, None), ("err_o", "out", 1, 0), ("stall_o", "out", 1, 0),
+           ("dat_o", "out", 32, None))
+
+_LITEX_CSR_TGT = (("adr", "in", 32, None), ("we", "in", 1, None), ("re", "in", 1, 0),
+                  ("dat_w", "in", 32, None), ("dat_r", "out", 32, None))
+
+_TLUL_MGR = (("a_valid", "out", 1, None), ("a_opcode", "out", 3, None), ("a_param", "out", 3, 0),
+             ("a_size", "out", 2, 2), ("a_source", "out", 4, 0), ("a_address", "out", 32, None),
+             ("a_mask", "out", 4, 0xF), ("a_data", "out", 32, None), ("a_corrupt", "out", 1, 0),
+             ("a_ready", "in", 1, None), ("d_valid", "in", 1, None), ("d_opcode", "in", 3, 0),
+             ("d_param", "in", 2, 0), ("d_size", "in", 2, 0), ("d_source", "in", 4, 0),
+             ("d_sink", "in", 1, 0), ("d_denied", "in", 1, 0), ("d_data", "in", 32, None),
+             ("d_corrupt", "in", 1, 0), ("d_ready", "out", 1, 1))
+
+_TLUL_TGT = (("a_valid", "in", 1, None), ("a_opcode", "in", 3, None), ("a_param", "in", 3, 0),
+             ("a_size", "in", 2, 2), ("a_source", "in", 4, 0), ("a_address", "in", 32, None),
+             ("a_mask", "in", 4, 0xF), ("a_data", "in", 32, None), ("a_corrupt", "in", 1, 0),
+             ("a_ready", "out", 1, None), ("d_valid", "out", 1, None), ("d_opcode", "out", 3, 0),
+             ("d_param", "out", 2, 0), ("d_size", "out", 2, 0), ("d_source", "out", 4, 0),
+             ("d_sink", "out", 1, 0), ("d_denied", "out", 1, 0), ("d_data", "out", 32, None),
+             ("d_corrupt", "out", 1, 0), ("d_ready", "in", 1, 1))
+
+_AVMM_MGR = (("read", "out", 1, None), ("write", "out", 1, None), ("address", "out", 32, None),
+             ("writedata", "out", 32, None), ("byteenable", "out", 4, 0xF),
+             ("waitrequest", "in", 1, 0), ("readdatavalid", "in", 1, 0),
+             ("readdata", "in", 32, None), ("response", "in", 2, 0))
+
+_AVMM_TGT = (("read", "in", 1, None), ("write", "in", 1, None), ("address", "in", 32, None),
+             ("writedata", "in", 32, None), ("byteenable", "in", 4, 0xF),
+             ("waitrequest", "out", 1, 0), ("readdatavalid", "out", 1, 0),
+             ("readdata", "out", 32, None), ("response", "out", 2, 0))
+
 PROFILES = {
     "ahb5": Profile("Ahb", "AhbMgrPins", "mkAhbMgr", _AHB),
     "apb4": Profile("Apb4", "Apb4SlavePins", "mkApb4Adopt", _APB4),
     "axi4-lite": Profile("Axi4Lite", "Axi4LiteSlavePins", "mkAxi4LiteAdopt", _AXI4LITE),
     "wishbone": Profile("Wishbone", "WbSlavePins", "mkWbAdopt", _WB),
     "tl-ul": Profile("Tilelink", "TlulSlavePins", "mkTlulAdopt", _TLUL),
+    "obi-mgr": Profile("Obi", "ObiMgrPins", "mkObiMgr", _OBI_MGR),
+    "obi-tgt": Profile("Obi", "ObiTgtPins", "mkObiTgtAdopt", _OBI_TGT),
+    "regbus-tgt": Profile("Regbus", "RegbusTgtPins", "mkRegbusTgtAdopt", _REGBUS_TGT),
+    "wb-mgr": Profile("Wishbone", "WbMgrPins", "mkWbMgr", _WB_MGR),
+    "wb-tgt": Profile("Wishbone", "WbTgtPins", "mkWbTgtAdopt", _WB_TGT),
+    "litex-csr-tgt": Profile("LiteCsr", "LiteCsrTgtPins", "mkLiteCsrTgtAdopt", _LITEX_CSR_TGT),
+    "tl-ul-mgr": Profile("Tilelink", "TlulMgrPins", "mkTlulMgr", _TLUL_MGR),
+    "tl-ul-tgt": Profile("Tilelink", "TlulTgtPins", "mkTlulTgtAdopt", _TLUL_TGT),
+    "avalon-mgr": Profile("Avalon", "AvmmMgrPins", "mkAvmmMgr", _AVMM_MGR),
+    "avalon-tgt": Profile("Avalon", "AvmmTgtPins", "mkAvmmTgtAdopt", _AVMM_TGT),
 }
 for _pname, _pinfo in PROFILES.items():
     ext.REGISTRY.register_profile(
