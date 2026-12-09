@@ -1,7 +1,12 @@
 """价目表自己的门禁：已失效、曲线平坦、旋钮没计价。
 """
 from xirang_core.manifest import Pkg
-from xirang_area.price import stale
+from xirang_area.price import leave_one_out_falsify, stale
+
+
+def falsify_upper_bound(pkg: Pkg, *, target: str | None = None) -> list[str]:
+    """对当前生效目标的 PriceABI 标定包执行留一法交叉证伪。"""
+    return leave_one_out_falsify(pkg, target=target)
 
 
 def outdated(pkg: Pkg) -> list[str]:

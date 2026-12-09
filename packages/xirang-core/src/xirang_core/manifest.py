@@ -5,15 +5,7 @@ import re
 import yaml
 
 from xirang_core import diag
-
-
-class Bad(Exception):
-    pass
-
-
-class Loc(dict):
-    """记住每个顶层键在第几行的 dict。面板要报 '文件:行'。"""
-    lines: dict
+from xirang_core.errors import Bad, Loc
 
 
 class _LineLoader(yaml.SafeLoader):
@@ -50,12 +42,31 @@ def where(node, key: str, path: str) -> str:
 
 CTRL_SHAPES = {"flat", "server", "none"}
 
-# 规范对源语言是开放的，实现目前只有 BSV 与 BH 两个前端。写成序列表示混用。
-LANGS = {"bsv", "bh", "verilog", "sv", "vhdl", "chisel", "spinal"}
+LANGS = {
+    "bsv", "bh", "verilog", "sv", "vhdl",
+    "chisel", "spinal", "veryl", "amaranth", "clash", "circt",
+}
+MODES = {"universal", "waist"}
+KINDS = {"ip", "library", "target"}
 
 # 每种语言在树上长什么样。有了它，`lang` 才不只是一句自述。
-SRC_EXT = {"bsv": ".bsv", "bh": ".bs", "verilog": ".v", "sv": ".sv",
-           "vhdl": ".vhd", "chisel": ".scala", "spinal": ".scala"}
+SRC_EXT = {
+    "bsv": (".bsv",),
+    "bh": (".bs",),
+    "verilog": (".v",),
+    "sv": (".sv", ".svh"),
+    "vhdl": (".vhd", ".vhdl"),
+    "chisel": (".scala",),
+    "spinal": (".scala",),
+    "veryl": (".veryl",),
+    "amaranth": (".py",),
+    "clash": (".hs",),
+    "circt": (".mlir",),
+}
+RTL_STRICT_EXTS = {
+    ".bsv", ".bs", ".v", ".sv", ".vhd", ".vhdl",
+    ".scala", ".veryl", ".hs", ".mlir",
+}
 
 # 源码与测试住在哪：键名与目录同名，缺省就是那个同名目录（`hwsrc: [hwsrc]`）。
 # 不写死目录名，是因为规范对语言开放、黑盒的源码可能在别处、三个操作系统还可能各要各的文件——
@@ -90,8 +101,10 @@ PLATS = {"linux", "macos", "windows"}
 # 顶层键的白名单。写错一个键就被默默忽略，比报错糟得多——
 # 「area」写成「areas」，价目表整个失效而没人知道。
 TOP_KEYS = {*DIR_KEYS,
-            "name", "version", "spec", "kind", "lang", "identity", "contract",
-            "params", "features", "constraints", "area", "emit", "deps",
+            "name", "version", "spec", "kind", "mode", "lang", "identity", "contract",
+            "params", "features", "constraints", "area", "emit", "deps", "dev_deps",
+            "provides", "requires", "providers", "target", "price", "cost_basis",
+            "fabric", "socket", "sched", "noc",
             "bus", "instances", "connect", "pipe", "test", "diagnostics",
             "targets", "tasks", "guards", "profiles", "chip", "dt", "asic",
             "plugins", "hooks", "exports", "segments", "links", "patch",
@@ -170,12 +183,28 @@ class Pkg:
 
     @property
     def kind(self) -> str:
-        """ip 会被例化、有契约与面积；library 只贡献 BSV 源。"""
+        """ip 会被例化、library 贡献通用源码、target 提供物理工艺/FPGA 目标与标定。"""
         return self.ip.get("kind", "ip")
+
+    @property
+    def mode(self) -> str:
+        """同心双模：universal（通用零 xrabi 绑定）或 waist（细腰全语义）。"""
+        if m := self.ip.get("mode"):
+            return str(m)
+        if self.kind == "ip" and not self.ip.get("contract") and not self.is_assembly:
+            langs = self.ip.get("lang", "bsv")
+            lang_list = langs if isinstance(langs, list) else [langs]
+            if not (set(lang_list) & {"bsv", "bh"}):
+                return "universal"
+        return "waist"
 
     @property
     def is_library(self) -> bool:
         return self.kind == "library"
+
+    @property
+    def is_target(self) -> bool:
+        return self.kind == "target"
 
     @property
     def is_assembly(self) -> bool:
@@ -244,15 +273,16 @@ class Pkg:
         srcs = [d for d in self.dirs("hwsrc") if d.is_dir()]
         if not srcs:
             return
-        want = {SRC_EXT[x] for x in langs if x in SRC_EXT}
-        have = {f.suffix for d in srcs for f in d.rglob("*") if f.is_file()}
-        have &= set(SRC_EXT.values())
+        want = {ext for x in langs if x in SRC_EXT for ext in SRC_EXT[x]}
+        have_all = {f.suffix for d in srcs for f in d.rglob("*") if f.is_file()}
+        have = have_all & (RTL_STRICT_EXTS | want)
         if not have:
             return
-        if extra := have - want:
+        if extra := (have & RTL_STRICT_EXTS) - want:
             raise Bad(f"{self.path}: lang 写的是 {langs}，树上却有 {sorted(extra)} "
                       f"的源码——要么改 lang，要么改源码")
-        if len(langs) == 1 and (miss := want - have):
+        if len(langs) == 1 and not (have & want):
+            miss = want - have
             raise Bad(f"{self.path}: lang 写的是 {langs}，树上一个 {sorted(miss)} "
                       f"的源码都没有")
 
@@ -262,6 +292,8 @@ class Pkg:
         unknown = set(ip) - TOP_KEYS
         if unknown:
             raise Bad(f"{self.path}: 不认识的顶层键 {sorted(unknown)}")
+        if (m := ip.get("mode")) is not None and m not in MODES:
+            raise Bad(f"{self.path}: mode={m} 只能是 {sorted(MODES)}")
         lang = ip.get("lang", "bsv")
         langs = lang if isinstance(lang, list) else [lang]
         bad = set(langs) - LANGS
@@ -272,8 +304,16 @@ class Pkg:
         for k in ("name", "version", "spec"):
             if k not in ip:
                 raise Bad(f"{self.path} 缺 {k}")
-        if self.kind not in ("ip", "library"):
-            raise Bad(f"{self.path}: kind={self.kind} 只能是 ip 或 library")
+        if self.kind not in KINDS:
+            raise Bad(f"{self.path}: kind={self.kind} 只能是 ip、library 或 target")
+        if self.is_target:
+            for k in ("contract", "instances"):
+                if k in ip:
+                    raise Bad(f"{self.path}: target 提供者不该有 {k}")
+            if self.regmap:
+                raise Bad(f"{self.path}: target 提供者不该有 regmap.yaml")
+            self._check_v2_keys()
+            return
         if self.is_library:
             # 库包不进地址图，也不是装配，所以这两样没有意义。
             # 旋钮反倒是库包比 IP 更多的东西——Apb4 从头到尾按 aw/dw 写，
@@ -337,6 +377,7 @@ class Pkg:
         self._check_upstream()
         self._check_plugins_and_hooks()
         self._check_v03_keys()
+        self._check_v2_keys()
         self.asic()
 
         # 检查号与级别写错了要当场报：写错一个号，那道门禁的覆盖就静默失效
@@ -1013,7 +1054,7 @@ class Pkg:
             for idx, lnk in enumerate(lnks):
                 if not isinstance(lnk, dict) or "from" not in lnk or "to" not in lnk:
                     raise Bad(f"{self.path}: links[{idx}] 需写 from 与 to")
-                if bad := set(lnk) - {"from", "to", "kind", "cdc", "width", "bridge", "downgrade", "timeout", "desc"}:
+                if bad := set(lnk) - {"from", "to", "kind", "cdc", "width", "bridge", "downgrade", "timeout", "desc", "allow"}:
                     raise Bad(f"{self.path}: links[{idx}] 有不认识的键 {sorted(bad)}")
         if (pat := ip.get("patch")) is not None:
             if not isinstance(pat, dict):
@@ -1024,6 +1065,21 @@ class Pkg:
         if (po := ip.get("pinout")) is not None:
             if not isinstance(po, dict):
                 raise Bad(f"{self.path}: pinout 应是映射")
+
+    def _check_v2_keys(self) -> None:
+        """校验 xrspec v2.0 能力插座、核档位、组合签名与目标标定键。"""
+        ip = self.ip
+        for k in ("provides", "requires"):
+            if (v := ip.get(k)) is not None and not isinstance(v, list):
+                raise Bad(f"{self.path}: {k} 应是能力字符串列表")
+        for k in ("dev_deps", "providers", "cost_basis", "fabric", "sched", "noc"):
+            if (v := ip.get(k)) is not None and not isinstance(v, dict):
+                raise Bad(f"{self.path}: {k} 应是映射表")
+        if (sock := ip.get("socket")) is not None:
+            if not isinstance(sock, dict):
+                raise Bad(f"{self.path}: socket 应是映射表")
+            if sock.get("kind") == "core" and (tier := sock.get("tier")) not in (None, "M", "A", "S"):
+                raise Bad(f"{self.path}: CoreSocket tier={tier!r} 只能是 M、A 或 S")
 
     def fragments(self) -> dict[str, dict]:
         return {k: dict(v) for k, v in (self.ip.get("fragments") or {}).items()}

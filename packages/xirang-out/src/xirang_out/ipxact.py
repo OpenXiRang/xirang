@@ -90,7 +90,7 @@ def _render_ipxact(ctx: Ctx, ns: str) -> str:
     ET.register_namespace("ipxact", ns)
     top = ctx.pkgs[ctx.res.top]
     root = ET.Element(f"{{{ns}}}component")
-    _e(root, ns, "vendor", "tape-out")
+    _e(root, ns, "vendor", "openxirang")
     _e(root, ns, "library", (top.ip.get("identity") or {}).get("category") or "ip")
     _e(root, ns, "name", ctx.res.top)
     _e(root, ns, "version", top.ip.get("version", "0.1.0"))
@@ -112,7 +112,7 @@ def _render_ipxact(ctx: Ctx, ns: str) -> str:
         bi = _e(bis, ns, "busInterface")
         _e(bi, ns, "name", "bus")
         bt = _e(bi, ns, "busType")
-        bt.set("vendor", "amba.com" if "apb" in ctx.res.bus or "axi" in ctx.res.bus else "tape-out")
+        bt.set("vendor", "amba.com" if "apb" in ctx.res.bus or "axi" in ctx.res.bus else "openxirang")
         bt.set("library", "AMBA4" if "apb" in ctx.res.bus or "axi" in ctx.res.bus else "bus")
         bt.set("name", ctx.res.bus.upper())
         bt.set("version", "r0p0_0")
@@ -174,7 +174,7 @@ def _render_ipxact(ctx: Ctx, ns: str) -> str:
     # assembly design block when >1 instances
     if len(insts) > 1 or (insts and insts[0][1].of != ctx.res.top):
         des = _e(root, ns, "design")
-        _e(des, ns, "vendor", "tape-out")
+        _e(des, ns, "vendor", "openxirang")
         _e(des, ns, "library", "soc")
         _e(des, ns, "name", f"{ctx.res.top}_design")
         _e(des, ns, "version", top.ip.get("version", "0.1.0"))
@@ -183,7 +183,7 @@ def _render_ipxact(ctx: Ctx, ns: str) -> str:
             ci = _e(cis, ns, "componentInstance")
             _e(ci, ns, "instanceName", inst.name)
             cref = _e(ci, ns, "componentRef")
-            cref.set("vendor", "tape-out")
+            cref.set("vendor", "openxirang")
             cref.set("library", "ip")
             cref.set("name", inst.of)
             cref.set("version", ctx.pkgs[inst.of].ip.get("version", "0.1.0") if inst.of in ctx.pkgs else "0.1.0")

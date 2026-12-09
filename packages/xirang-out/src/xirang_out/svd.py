@@ -56,7 +56,7 @@ def to_svd(ctx: Ctx) -> str:
          "<!-- 由 xirang 生成，勿手改。导的是已解出的那一份配置 -->",
          '<device schemaVersion="1.3" xmlns:xs="http://www.w3.org/2001/XMLSchema-instance"'
          ' xs:noNamespaceSchemaLocation="CMSIS-SVD.xsd">',
-         "  <vendor>Tape-Out</vendor>",
+         "  <vendor>OpenXiRang</vendor>",
          f"  <name>{escape(ctx.res.top.upper().replace('-', '_'))}</name>",
          f"  <version>{escape(str(top.ip.get('version', '0.0.0')))}</version>",
          f"  <description>{escape(ident.get('summary') or ctx.res.top)}</description>",

@@ -1,7 +1,9 @@
-"""外部标准逆向导入器（SystemRDL 2.0 / IP-XACT / CMSIS-SVD / Verilog Flist）。"""
+"""外部标准与开源生态逆向导入器（SystemRDL / IP-XACT / CMSIS-SVD / Flist / Chipyard / LiteX / OpenTitan / PULP）。"""
+import json
 import pathlib
 import re
 import xml.etree.ElementTree as ET
+import yaml
 
 from xirang_core import ext
 
@@ -115,10 +117,139 @@ def import_flist(path: pathlib.Path) -> dict:
     }
 
 
+def import_chipyard(path: pathlib.Path) -> dict:
+    """将 Chipyard catalog.yaml 或配置清单导入为息壤 ip.yaml 骨架。"""
+    doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    name = str(doc.get("ecosystem") or path.parent.name or "chipyard")
+    insts = []
+    deps = {"xrabi": "*"}
+    for sec in ("cores", "accelerators", "interconnect_and_uncore"):
+        for item in doc.get(sec) or []:
+            if not isinstance(item, dict) or "name" not in item:
+                continue
+            repo = str(item.get("xirang_repo") or item["name"]).lower()
+            insts.append({"name": item["name"], "of": repo})
+            deps[repo] = "*"
+    return {
+        "name": name,
+        "version": "0.1.0",
+        "spec": "2.0",
+        "kind": "ip",
+        "mode": "waist",
+        "lang": "chisel",
+        "deps": deps,
+        "instances": insts,
+    }
+
+
+def import_litex(path: pathlib.Path) -> dict:
+    """将 LiteX csr.json 或 catalog.yaml 导入为息壤 ip.yaml + regmap.yaml 骨架。"""
+    txt = path.read_text(encoding="utf-8")
+    if path.suffix.lower() == ".json":
+        doc = json.loads(txt)
+        regs = []
+        bases = doc.get("csr_bases") or {}
+        first_base = next(iter(bases.values()), 0x10000000)
+        for rname, rinfo in (doc.get("csr_registers") or {}).items():
+            addr = int(rinfo.get("addr", 0))
+            regs.append({
+                "name": rname,
+                "offset": hex(max(0, addr - int(first_base))),
+                "fields": [{"name": "val", "width": int(rinfo.get("size", 1)) * 8, "sw": "rw", "hw": "r"}],
+            })
+        return {
+            "ip": {"name": path.stem, "version": "0.1.0", "spec": "2.0", "kind": "ip", "lang": "verilog",
+                   "contract": {"ctrl": {"shape": "flat", "aw": 12, "dw": 32}}},
+            "regmap": {"ip": path.stem, "contract": {"aw": 12, "dw": 32},
+                       "base": hex(int(first_base)), "size": "0x1000", "regs": regs},
+        }
+    doc = yaml.safe_load(txt) or {}
+    deps = {str(x.get("xirang_repo") or x["name"]): "*" for x in (doc.get("cores") or []) if isinstance(x, dict) and "name" in x}
+    return {
+        "name": str(doc.get("ecosystem") or "litex"),
+        "version": "0.1.0",
+        "spec": "2.0",
+        "kind": "ip",
+        "mode": "universal",
+        "lang": "verilog",
+        "deps": deps,
+    }
+
+
+def import_opentitan(path: pathlib.Path) -> dict:
+    """将 OpenTitan comportable HJSON 或 catalog.yaml 导入为息壤骨架。"""
+    txt = path.read_text(encoding="utf-8")
+    doc = yaml.safe_load(txt) or {}
+    if isinstance(doc, dict) and "registers" in doc:
+        name = str(doc.get("name") or path.stem).lower()
+        regs = []
+        off = 0
+        for r in doc.get("registers") or []:
+            if not isinstance(r, dict) or "name" not in r:
+                continue
+            r_off = r.get("offset", hex(off))
+            fields = []
+            for f in r.get("fields") or [{"name": "val", "bits": "31:0"}]:
+                sw = "r" if f.get("swaccess") in ("ro", "r") else ("w" if f.get("swaccess") == "wo" else "rw")
+                fields.append({"name": f.get("name", "val"), "bits": str(f.get("bits", "31:0")), "sw": sw, "hw": "r"})
+            regs.append({"name": str(r["name"]).lower(), "offset": str(r_off), "fields": fields})
+            off += 4
+        return {
+            "ip": {"name": name, "version": "0.1.0", "spec": "2.0", "kind": "ip", "lang": "sv",
+                   "contract": {"ctrl": {"shape": "flat", "aw": 12, "dw": 32}},
+                   "dev_deps": {"tilelink": "*"}},
+            "regmap": {"ip": name, "contract": {"aw": 12, "dw": 32},
+                       "base": "0x10000000", "size": "0x1000", "regs": regs},
+        }
+    deps = {str(x.get("xirang_repo") or x["name"]): "*" for x in (doc.get("comportable_ips") or []) if isinstance(x, dict) and "name" in x}
+    return {
+        "name": str(doc.get("ecosystem") or "opentitan"),
+        "version": "0.1.0",
+        "spec": "2.0",
+        "kind": "ip",
+        "mode": "universal",
+        "lang": "sv",
+        "deps": deps,
+    }
+
+
+def import_pulp(path: pathlib.Path) -> dict:
+    """将 PULP Bender.yml 或 catalog.yaml 导入为息壤骨架。"""
+    doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    if "sources" in doc:
+        pkg = (doc.get("package") or {})
+        name = str(pkg.get("name") or path.parent.name).lower()
+        files = [s for s in (doc.get("sources") or []) if isinstance(s, str)]
+        return {
+            "name": name,
+            "version": "0.1.0",
+            "spec": "2.0",
+            "kind": "ip",
+            "mode": "universal",
+            "lang": "sv",
+            "emit": [{"kind": "foreign", "lang": "sv", "top": name, "rtl": files,
+                      "ports": [{"endpoint": "ctrl", "kind": "transaction", "role": "target", "profile": "obi", "prefix": "obi_"}]}],
+        }
+    deps = {str(x.get("xirang_repo") or x["name"]): "*" for x in (doc.get("cores") or []) if isinstance(x, dict) and "name" in x}
+    return {
+        "name": str(doc.get("ecosystem") or "pulp"),
+        "version": "0.1.0",
+        "spec": "2.0",
+        "kind": "ip",
+        "mode": "universal",
+        "lang": "sv",
+        "deps": deps,
+    }
+
+
 for _n, _ext, _desc, _fn in (
     ("rdl", ".rdl", "SystemRDL 2.0", import_rdl),
     ("ipxact", ".xml", "IP-XACT Component", import_ipxact),
     ("svd", ".svd", "CMSIS-SVD", import_svd),
     ("flist", ".f", "Verilog Flist", import_flist),
+    ("chipyard", ".yaml", "Chipyard Ecosystem Catalog", import_chipyard),
+    ("litex", ".json", "LiteX CSR / Ecosystem", import_litex),
+    ("opentitan", ".hjson", "OpenTitan Comportable Block", import_opentitan),
+    ("pulp", ".yml", "PULP Bender / Ecosystem", import_pulp),
 ):
     ext.REGISTRY.register_importer(ext.ImporterSpec(name=_n, ext=_ext, desc=_desc, parse=_fn), override=True)

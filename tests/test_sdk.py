@@ -84,7 +84,7 @@ def test_dts_reports_populated_memory_and_the_knob_dependent_props(tmp_path):
     assert "memory@80000000" in text and "reg = <0x80000000 0x400>;" in text, \
         "256 字 × 4 = 1 KiB，不是 64 KiB 的译码窗口"
     assert 'mmu-type = "riscv,none";' in text and "riscv,sv32" not in text
-    assert 'compatible = "tape-out,rng";' in text and "rng@10013000" in text
+    assert 'compatible = "openxirang,rng";' in text and "rng@10013000" in text
     assert "cpu_intc: interrupt-controller" in text
     if dtc := shutil.which("dtc"):
         r = subprocess.run([dtc, "-I", "dts", "-O", "dtb", "-o", "/dev/null", "-"],

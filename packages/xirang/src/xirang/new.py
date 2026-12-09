@@ -19,7 +19,7 @@ from xirang_core.manifest import Bad
 
 PH = re.compile(r"(?<!\$)\{\{\s*(\w+)\s*\}\}")
 NAME_OK = re.compile(r"[a-z][a-z0-9]*\Z")
-ORG = "https://github.com/Tape-Out"
+ORG = "https://github.com/OpenXiRang"
 
 
 def skel_root() -> pathlib.Path:
@@ -78,19 +78,19 @@ def _extra_ci_files(name: str, eda: str, mlvp: bool, os_matrix: bool) -> dict[pa
         flags = "\n".join(f"      {t}: true" for t in sorted(tools))
         out[pathlib.Path(".github/workflows/eda.yml")] = (
             f"name: eda\non: [workflow_dispatch]\njobs:\n  eda:\n"
-            f"    uses: Tape-Out/.github/.github/workflows/eda-sim.yml@main\n    with:\n"
+            f"    uses: OpenXiRang/.github/.github/workflows/eda-sim.yml@main\n    with:\n"
             f"{flags}\n      test_cmd: ran test {name}\n"
         ).encode()
     if mlvp:
         out[pathlib.Path(".github/workflows/mlvp.yml")] = (
             "name: mlvp\non: [workflow_dispatch]\njobs:\n  mlvp:\n"
-            "    uses: Tape-Out/.github/.github/workflows/mlvp-verify.yml@main\n"
+            "    uses: OpenXiRang/.github/.github/workflows/mlvp-verify.yml@main\n"
         ).encode()
     if os_matrix:
         out[pathlib.Path(".github/workflows/os-matrix.yml")] = (
             "name: os-matrix\non:\n  schedule:\n    - cron: \"17 5 1,16 * *\"\n"
             "  workflow_dispatch:\njobs:\n  os:\n"
-            "    uses: Tape-Out/.github/.github/workflows/os-matrix.yml@main\n"
+            "    uses: OpenXiRang/.github/.github/workflows/os-matrix.yml@main\n"
         ).encode()
     return out
 

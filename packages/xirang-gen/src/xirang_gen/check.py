@@ -5,6 +5,75 @@ import re
 
 from xirang_core.manifest import Bad, Pkg
 
+BUS_PKGS = frozenset({"amba", "tilelink", "wishbone", "obi", "avalon", "ucie"})
+PDK_CELL_RE = re.compile(
+    r"\b(?:ics55_|sky130_|sg13g2_|gf180mcu_|S55N|SP22|tc_io_)\w+"
+)
+
+
+def check_dip_purity(pkg: Pkg) -> list[str]:
+    """XR-DIP-001: 非装配 ip 不得在生产 deps 中直接依赖总线协议仓（应移至 dev_deps）。"""
+    if pkg.is_library or pkg.is_target or pkg.is_assembly:
+        return []
+    bad = sorted(d for d in (pkg.ip.get("deps") or {}) if d in BUS_PKGS)
+    if not bad:
+        return []
+    return [f"XR-DIP-001 {pkg.name}: 生产 deps 直接依赖总线协议仓 {bad}，请移入 dev_deps"]
+
+
+def check_tech_purity(pkg: Pkg) -> list[str]:
+    """XR-TECH-001: 非 target 包源码严禁直连具体 PDK 工艺原语或焊盘单元。"""
+    if pkg.is_target:
+        return []
+    hits: list[str] = []
+    for src in pkg.dirs("hwsrc"):
+        if not src.is_dir():
+            continue
+        for f in sorted(src.rglob("*")):
+            if not f.is_file() or f.suffix not in (".bsv", ".bs", ".v", ".sv", ".vhd"):
+                continue
+            txt = f.read_text(encoding="utf-8", errors="ignore")
+            for m in PDK_CELL_RE.finditer(txt):
+                hits.append(f"{f.name}:{m.group(0)}")
+                if len(hits) >= 5:
+                    break
+    if not hits:
+        return []
+    return [f"XR-TECH-001 {pkg.name}: 非 target 包直连具体工艺单元 {hits}"]
+
+
+def check_rdl_reset_readback(pkg: Pkg, gen_file: pathlib.Path) -> list[str]:
+    """XR-GEN-001 (B10 ConfigClosureABI): 回读校验 regmap.yaml reset 与生成 RTL 一致。"""
+    rm = pkg.regmap
+    if not rm or not gen_file.is_file():
+        return []
+    txt = gen_file.read_text(encoding="utf-8", errors="ignore")
+    out: list[str] = []
+    pat_tmpl = r"\b{sig}(?:\[2\])?\s*<-\s*(?:replicateM\(\s*)?(?:mkCReg\(\s*2\s*,|mkReg\(|mkConfigReg\()\s*([^);\n]+)"
+    for reg in rm.get("regs") or []:
+        if reg.get("alias"):
+            continue
+        fields = reg.get("fields") or []
+        multi = len(fields) > 1
+        for f in fields:
+            if f.get("volatile") or f.get("reset") is None:
+                continue
+            sig = (reg["name"] if not multi and f["name"] == "val" else f"{reg['name']}_{f['name']}") + "_r"
+            m = re.search(pat_tmpl.format(sig=re.escape(sig)), txt)
+            if not m:
+                out.append(f"XR-GEN-001 {pkg.name}: RTL 中找不到 {sig} 的复位声明（期望 {f['reset']}）")
+                continue
+            got_raw = m.group(1).strip()
+            try:
+                got_val = int(got_raw, 0)
+                want_val = int(f["reset"])
+                if got_val != want_val:
+                    out.append(f"XR-GEN-001 {pkg.name}: {sig} RDL↔RTL 复位值漂移（RDL={want_val}, RTL={got_val}）")
+            except ValueError:
+                if got_raw != str(f["reset"]).strip():
+                    out.append(f"XR-GEN-001 {pkg.name}: {sig} RDL↔RTL 复位表达不一致（{got_raw} vs {f['reset']}）")
+    return out
+
 
 def dead_inputs(pkg: Pkg) -> list[str]:
     """引脚驱进来的值，模块里得真的读。

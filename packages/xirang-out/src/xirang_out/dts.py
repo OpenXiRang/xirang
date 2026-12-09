@@ -2,7 +2,7 @@
 
 寿木 SDK 的 Linux BSP 与 C 那一支从这里来。每个实例的节点名、附加的
 `compatible` 与属性写在它自己清单的 `dt:` 里，缺省节点名就是包名，`compatible`
-总带一条 `tape-out,<包名>`。**中断本版不导**：今天的中断连线在 `connect:` 里是
+总带一条 `openxirang,<包名>`。**中断本版不导**：今天的中断连线在 `connect:` 里是
 BSV 表达式，从那里猜出来的中断号不可信，等连线闭合给出结构化的连接再补。
 """
 from .chip import devices, ident, props
@@ -52,7 +52,7 @@ def _node(d, lines: list[str], ind: str, cpu_reg: int | None = None,
           plic_label: str | None = None, irqs: list[int] | None = None) -> None:
     name = d.dt.get("node", d.of)
     unit = cpu_reg if cpu_reg is not None else d.addr
-    compat = [f"tape-out,{d.of}", *(d.dt.get("compatible") or [])]
+    compat = [f"openxirang,{d.of}", *(d.dt.get("compatible") or [])]
     label = ident(d.name)
     head = f"{label}: {name}@{unit:x} {{" if unit is not None else f"{label}: {name} {{"
     lines.append(ind + head)
@@ -101,7 +101,7 @@ def to_dts(ctx: Ctx) -> str:
     serial_dev = next((d for d in mmio if d.dt.get("node") == "serial" or d.of == "uart"), None)
     L = ["// 由 xirang 生成，勿手改。导的是已解出的那一份配置", "/dts-v1/;", "",
          "/ {", "\t#address-cells = <1>;", "\t#size-cells = <1>;",
-         f'\tcompatible = "tape-out,{ctx.res.top}";', f'\tmodel = "Tape-Out {ctx.res.top}";', ""]
+         f'\tcompatible = "openxirang,{ctx.res.top}";', f'\tmodel = "OpenXiRang {ctx.res.top}";', ""]
     if serial_dev is not None:
         sname = serial_dev.dt.get("node", serial_dev.of)
         L += ["\tchosen {", f'\t\tstdout-path = "/soc/{sname}@{serial_dev.addr:x}";', "\t};", ""]
@@ -134,7 +134,7 @@ def to_dts(ctx: Ctx) -> str:
         for d in sorted(pcie, key=lambda x: x.addr or 0):
             lbl = ident(d.name)
             nname = d.dt.get("node", d.of)
-            compat = [f"tape-out,{d.of}", *(d.dt.get("compatible") or [])]
+            compat = [f"openxirang,{d.of}", *(d.dt.get("compatible") or [])]
             L += [f"\t\t{lbl}: {nname}@{d.addr:x} {{",
                   "\t\t\tcompatible = " + ", ".join(f'"{c}"' for c in compat) + ";",
                   f"\t\t\treg = <0x02000000 0x0 {d.addr:#x} 0x0 {d.size:#x}>;"]

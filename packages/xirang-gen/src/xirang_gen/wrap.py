@@ -29,6 +29,8 @@ BUSES = {
                "bindt": "mkRegbusBindT", "manager": "mkRegbusManager", "manager_type": "RegbusManager", "manifest": "obi"},
     "avalon-mm": {"pkg": "Avalon", "pins": "AvmmSlavePins", "bind": "mkAvmmBind",
                   "bindt": "mkAvmmBindT", "manager": "mkAvmmManager", "manager_type": "AvmmManager", "manifest": "avalon"},
+    "ucie": {"pkg": "Ucie", "pins": "UcieLinkPins", "bind": "mkUcieBind",
+             "bindt": "mkUcieBindT", "manager": "mkUcieManager", "manager_type": "UcieManager", "manifest": "ucie"},
 }
 for _bname, _binfo in BUSES.items():
     ext.REGISTRY.register_bus(

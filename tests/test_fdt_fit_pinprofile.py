@@ -140,7 +140,7 @@ def test_multispace_dts_dtb_fdt_fit_and_pin_alloc(tmp_path):
     fit_path = tmp_path / "soc.itb"
     fit_path.write_bytes(fit)
     mk = subprocess.run(["mkimage", "-l", str(fit_path)], capture_output=True, text=True, check=True)
-    assert "Tape-Out soc FIT image" in mk.stdout and "sha256" in mk.stdout
+    assert "OpenXiRang soc FIT image" in mk.stdout and "sha256" in mk.stdout
 
 
 def test_explicit_pin_collision(tmp_path):

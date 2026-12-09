@@ -6,7 +6,7 @@ import dataclasses
 import pathlib
 import re
 
-from xirang_core.manifest import Bad
+from xirang_core.errors import Bad
 from xirang_core.when import match_when
 
 KINDS = ("path", "glob", "regex", "flist")

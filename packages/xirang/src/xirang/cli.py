@@ -39,6 +39,8 @@ from xirang_core.manifest import Bad, Pkg
 from xirang_core.model import LAYERS, Resolved
 from xirang_core.resolve import resolve, resolve_pkg
 from xirang_gen.assemble import addr_map, assemble
+from xirang_gen.check import check_dip_purity, check_tech_purity
+from xirang_gen.polyglot import emit_abi_header
 from xirang_gen.regmap import generate as gen_regmap
 from xirang_gen.tb import regs_tb
 from xirang_gen.wrap import flat_emit, wrap
@@ -269,6 +271,15 @@ def cmd_lint(args) -> int:
     )
     problems = check_submodules(search[0], resolved)
     problems += area_check.outdated(top) + area_check.unmeasured(top)
+    layers = diag.collect_layers(top, ws=ws)
+    target = getattr(args, "target", None)
+    for code, msgs in (
+        ("XR-TECH-001", check_tech_purity(top)),
+        ("XR-DIP-001", check_dip_purity(top)),
+        ("XR-PRICE-001", area_check.falsify_upper_bound(top, target=target)),
+    ):
+        if msgs and diag.blocks(diag.resolve(code, layers)[0]):
+            problems += msgs
     lockf = top.root / "xirang.lock"
     if not lockf.exists():
         lockf = search[0] / "xirang.lock"
@@ -306,6 +317,9 @@ def cmd_doctor(args) -> int:
             ("drivers", sorted(reg.drivers)),
             ("buses", sorted(reg.buses)),
             ("profiles", sorted(reg.profiles)),
+            ("fabrics", sorted(reg.fabrics)),
+            ("sockets", sorted(reg.sockets)),
+            ("targets", sorted(reg.targets)),
             ("exporters", sorted(reg.exporters)),
             ("importers", sorted(reg.importers)),
             ("backends", sorted(reg.backends)),
@@ -1109,6 +1123,41 @@ def cmd_dse(args) -> int:
     return 0
 
 
+def cmd_solve(args) -> int:
+    from xirang_solve.diplomacy import solve_system
+    res, pkgs = _resolve(args)
+    snap = solve_system(res, pkgs, target=getattr(args, "target", None))
+    if getattr(args, "json", False) or getattr(args, "out", None):
+        payload = json.dumps(snap.to_dict(), indent=2, ensure_ascii=False) + "\n"
+        if getattr(args, "out", None):
+            pathlib.Path(args.out).write_text(payload, encoding="utf-8")
+            print(args.out)
+        else:
+            sys.stdout.write(payload)
+    else:
+        print(f"{BOLD}{snap.top}{OFF}  target={snap.target}  bus={snap.bus}  digest={snap.digest}")
+        for d in snap.diagnostics:
+            print(f"  [{d.get('level', 'info')}] {d.get('code')}: {d.get('message')}")
+        if not snap.diagnostics:
+            print(f"  ✔ solve 通过（{len(snap.instances)} 实例，0 违规）")
+    return 0 if snap.ok else 1
+
+
+def cmd_abi(args) -> int:
+    index = find.index(find.roots(args.path))
+    pkg = _top_pkg(args, index)
+    vals = resolve_pkg(pkg, {}, f"{pkg.path} (abi)", None, _sets(args, pkg)) if not pkg.is_target else {}
+    txt = emit_abi_header(pkg, args.lang, vals)
+    if getattr(args, "out", None):
+        outp = pathlib.Path(args.out)
+        outp.parent.mkdir(parents=True, exist_ok=True)
+        outp.write_text(txt, encoding="utf-8")
+        print(outp)
+    else:
+        sys.stdout.write(txt)
+    return 0
+
+
 def main(argv=None) -> int:
     # 长命令 xirang、短命令 ran 是同一个入口，用哪个名字调就报哪个名字
     ap = argparse.ArgumentParser(prog=pathlib.Path(sys.argv[0]).name or "xirang",
@@ -1130,6 +1179,7 @@ def main(argv=None) -> int:
 
     c = sub.add_parser("config", help="computed 面板")
     common(c)
+    c.add_argument("--target", help="激活的物理目标提供者（如 pdkics55、fpgatarget、simbehav）")
     c.add_argument("--why", help="一条旋钮或一道检查的来历，如 gpio0.numPins、XR-AREA-003")
     c.add_argument("--json", action="store_true", help="机器可读 JSON 面板")
     c.add_argument("--import", dest="import_file", help="导入 .config / VX_config.toml / resolved.yaml")
@@ -1140,7 +1190,7 @@ def main(argv=None) -> int:
     c.set_defaults(fn=cmd_config)
 
     doc = sub.add_parser("doctor", help="外部工具在不在、哪个版本")
-    doc.add_argument("--plugins", action="store_true", help="列出已加载插件与八类扩展点")
+    doc.add_argument("--plugins", action="store_true", help="列出已加载插件与十一类扩展点")
     doc.set_defaults(fn=cmd_doctor)
 
     ls = sub.add_parser("list", help="搜索路径上有哪些包")
@@ -1218,8 +1268,10 @@ def main(argv=None) -> int:
     lk = sub.add_parser("lock", help="解析依赖并钉住")
     common(lk); lk.add_argument("-o", "--out"); lk.set_defaults(fn=cmd_lock)
 
-    li = sub.add_parser("lint", help="检查依赖与锁文件")
-    common(li); li.set_defaults(fn=cmd_lint)
+    li = sub.add_parser("lint", help="检查依赖、契约纯净度与锁文件")
+    common(li)
+    li.add_argument("--target", help="激活的物理目标提供者（如 pdkics55、fpgatarget、simbehav）")
+    li.set_defaults(fn=cmd_lint)
 
     st = sub.add_parser("status", help="工作区：清单、源码、锁对不对得上")
     st.add_argument("--tree", action="store_true", help="打印多层级工作区树")
@@ -1309,6 +1361,7 @@ def main(argv=None) -> int:
 
     b = sub.add_parser("build", help="生成并综合")
     common(b)
+    b.add_argument("--target", help="激活的物理目标提供者（如 pdkics55、fpgatarget、simbehav）")
     b.add_argument("-o", "--out")
     b.add_argument("--config", help="从导出的配置构建，用于 round-trip 判据")
     b.add_argument("--no-synth", action="store_true")
@@ -1357,7 +1410,21 @@ def main(argv=None) -> int:
     ds_p.add_argument("top")
     ds_p.add_argument("--max-um2", type=float, help="面积上限")
     ds_p.add_argument("--min-mhz", type=float, help="最低频率 MHz")
+    ds_p.add_argument("--target", help="激活的物理目标提供者")
     ds_p.set_defaults(fn=cmd_dse)
+
+    sv_p = sub.add_parser("solve", help="运行系统协商与组合环切点/NoC分层求解，产出冻结 XIR-Solved")
+    common(sv_p)
+    sv_p.add_argument("--target", help="激活的物理目标提供者（默认清单声明或 simbehav）")
+    sv_p.add_argument("--json", action="store_true", help="输出 JSON 快照")
+    sv_p.add_argument("-o", "--out", help="输出 XIR-Solved JSON 路径")
+    sv_p.set_defaults(fn=cmd_solve)
+
+    ab_p = sub.add_parser("abi", help="从契约同源导出十一类 HCL/HDL 原生接口定义头")
+    common(ab_p)
+    ab_p.add_argument("--lang", required=True, help="目标语言（bsv/bh/verilog/sv/vhdl/chisel/spinal/veryl/amaranth/clash/circt）")
+    ab_p.add_argument("-o", "--out", help="输出头文件路径")
+    ab_p.set_defaults(fn=cmd_abi)
 
     args = ap.parse_args(argv)
     # 任务里回调息壤（整片测试先 ran asic 出 .v）要看到同一个工作区，所以带上这次的搜索路径。

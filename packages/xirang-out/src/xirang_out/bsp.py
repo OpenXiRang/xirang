@@ -1,5 +1,7 @@
-"""软件 BSP 与交付手册导出（ld / bsp / datasheet）。"""
+"""软件 BSP 与寿木（ShouMu）SDK 同源交付（ld / bsp / shoumu / datasheet）。"""
+import hashlib
 import io
+import json
 import tarfile
 
 from .chip import devices
@@ -44,20 +46,54 @@ SECTIONS {{
 """
 
 
-@target(name="bsp", ext=".tar.gz", desc="寿木 SDK 整包 BSP（含 .h / .svd / .dts / .ld / CMakeLists.txt）")
-def to_bsp(ctx: Ctx) -> bytes:
+def _render_shoumu_bundle(ctx: Ctx) -> bytes:
     buf = io.BytesIO()
     name = ctx.res.top.replace("-", "_")
+    svd_txt = str(pick("svd").render(ctx))
+    manifest_raw = json.dumps({
+        "sdk": "shoumu",
+        "top": ctx.res.top,
+        "bus": ctx.res.bus,
+        "svd_sha256": hashlib.sha256(svd_txt.encode("utf-8")).hexdigest()[:16],
+        "langs": ["c", "rust", "zig", "dts"],
+    }, ensure_ascii=False, indent=2) + "\n"
     files = {
+        f"{name}_bsp/manifest.json": manifest_raw.encode("utf-8"),
         f"{name}_bsp/include/soc.h": str(pick("h").render(ctx)).encode("utf-8"),
         f"{name}_bsp/dts/soc.dts": str(pick("dts").render(ctx)).encode("utf-8"),
-        f"{name}_bsp/svd/soc.svd": str(pick("svd").render(ctx)).encode("utf-8"),
+        f"{name}_bsp/svd/soc.svd": svd_txt.encode("utf-8"),
         f"{name}_bsp/ld/soc.ld": to_ld(ctx).encode("utf-8"),
         f"{name}_bsp/CMakeLists.txt": (
             f"cmake_minimum_required(VERSION 3.20)\n"
             f"project({name}_bsp C)\n"
             f"add_library({name}_bsp INTERFACE)\n"
             f"target_include_directories({name}_bsp INTERFACE ${{CMAKE_CURRENT_SOURCE_DIR}}/include)\n"
+        ).encode("utf-8"),
+        f"{name}_bsp/rust/Cargo.toml": (
+            f"[package]\n"
+            f'name = "{name}-pac"\n'
+            f'version = "0.1.0"\n'
+            f'edition = "2024"\n\n'
+            f"[build-dependencies]\n"
+            f'svd2rust = {{ version = "0.37" }}\n'
+        ).encode("utf-8"),
+        f"{name}_bsp/rust/build.rs": (
+            "use std::{env, fs, path::PathBuf};\n"
+            "fn main() {\n"
+            '    let svd = fs::read_to_string("../svd/soc.svd").expect("soc.svd");\n'
+            '    let out = PathBuf::from(env::var("OUT_DIR").unwrap());\n'
+            '    let cfg = svd2rust::Config { target: svd2rust::Target::RISCV, ..Default::default() };\n'
+            '    let res = svd2rust::generate(&svd, &cfg).expect("svd2rust");\n'
+            '    fs::write(out.join("lib.rs"), res.lib_rs).unwrap();\n'
+            '    println!("cargo:rerun-if-changed=../svd/soc.svd");\n'
+            "}\n"
+        ).encode("utf-8"),
+        f"{name}_bsp/zig/build.zig": (
+            'const std = @import("std");\n'
+            "pub fn build(b: *std.Build) void {\n"
+            f'    const mod = b.addModule("{name}_hal", .{{ .root_source_file = b.path("../svd/soc.svd") }});\n'
+            "    _ = mod;\n"
+            "}\n"
         ).encode("utf-8"),
     }
     with tarfile.open(fileobj=buf, mode="w:gz") as tf:
@@ -66,6 +102,16 @@ def to_bsp(ctx: Ctx) -> bytes:
             ti.size = len(data)
             tf.addfile(ti, io.BytesIO(data))
     return buf.getvalue()
+
+
+@target(name="bsp", ext=".tar.gz", desc="寿木 SDK 整包 BSP（C / Rust svd2rust / Zig regz / DTS / LD）")
+def to_bsp(ctx: Ctx) -> bytes:
+    return _render_shoumu_bundle(ctx)
+
+
+@target(name="shoumu", ext=".tar.gz", desc="寿木（ShouMu）三语言同源 SDK 发行包（alias of bsp）")
+def to_shoumu(ctx: Ctx) -> bytes:
+    return _render_shoumu_bundle(ctx)
 
 
 @target(name="datasheet", ext=".md", desc="同源生成的完整芯片/IP 数据手册（Markdown）")

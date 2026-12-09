@@ -28,6 +28,7 @@ xirang-core = { workspace = true }
 xirang-flow = { workspace = true }
 xirang-gen = { workspace = true }
 xirang-out = { workspace = true }
+xirang-solve = { workspace = true }
 xirang-ws = { workspace = true }
 
 [tool.ruff]

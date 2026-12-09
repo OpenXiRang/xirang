@@ -7,7 +7,7 @@ name = "xirang"
 version = "0.1.0"
 description = "XiRang xirang"
 requires-python = ">=3.14"
-dependencies = ['xirang-core', 'xirang-gen', 'xirang-area', 'xirang-back', 'xirang-out', 'xirang-ws', 'xirang-flow', 'pyyaml']
+dependencies = ['xirang-core', 'xirang-gen', 'xirang-area', 'xirang-back', 'xirang-out', 'xirang-ws', 'xirang-solve', 'xirang-flow', 'pyyaml']
 
 # 外部工具一律系统装的优先。装不上的人可以让 pip 带一份兜底：
 #   pip install xirang[yosys]

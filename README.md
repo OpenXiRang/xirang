@@ -3,7 +3,7 @@
 <img src="docs/banner.svg" width="382" alt="息壤 XiRang">
 
 <a href="pyproject.toml"><img alt="python" src="https://img.shields.io/badge/python%203.14+-2E3440?style=flat-square"></a>
-<a href="https://github.com/Tape-Out/xrspec"><img alt="spec" src="https://img.shields.io/badge/spec%20v0.3.0-4C6A92?style=flat-square"></a>
+<a href="https://github.com/OpenXiRang/xrspec"><img alt="spec" src="https://img.shields.io/badge/spec%20v2.0.0-4C6A92?style=flat-square"></a>
 <a href="LICENSE-MIT"><img alt="MIT" src="https://img.shields.io/badge/MIT-5E81AC?style=flat-square"></a>
 <a href="LICENSE-APACHE"><img alt="Apache-2.0" src="https://img.shields.io/badge/Apache--2.0-6D8CB5?style=flat-square"></a>
 <a href="LICENSE-MULAN"><img alt="MulanPSL-2.0" src="https://img.shields.io/badge/MulanPSL--2.0-8FC6D6?style=flat-square"></a>
@@ -17,7 +17,7 @@
 ### 安装
 
 ```console
-$ uv tool install --from 'git+https://github.com/Tape-Out/xirang#subdirectory=packages/xirang' xirang
+$ uv tool install --from 'git+https://github.com/OpenXiRang/xirang#subdirectory=packages/xirang' xirang
 ```
 
 <sub>长命令 <samp>xirang</samp>，短命令 <samp>ran</samp>。</sub>
@@ -30,6 +30,8 @@ $ ran new mytimer -t ip/regmap     # 铺一个新仓
 $ ran config uart -s fifoDepth=16  # 旋钮的最终取值与面积
 $ ran test uart                    # 跑整张测试矩阵
 $ ran build soc-mcu                # 生成并综合
+$ ran solve soc-mcu                # 组合环切点 · 虚通道 · 能力约束核验
+$ ran abi uart --lang chisel       # 生成多语言 PolyglotABI 边界头
 $ ran export soc-mcu -f rdl        # 导成 SystemRDL
 ```
 
@@ -97,7 +99,7 @@ instances:
 deps: { hwcore: ^0.1, amba: ^0.1 }
 ```
 
-装配自己不写 RTL。字段细则见 [`xrspec/regmap.md`](https://github.com/Tape-Out/xrspec/blob/main/regmap.md)。
+装配自己不写 RTL。字段细则见 [`xrspec/regmap.md`](https://github.com/OpenXiRang/xrspec/blob/main/regmap.md)。
 
 </details>
 <hr>
@@ -111,6 +113,8 @@ deps: { hwcore: ^0.1, amba: ^0.1 }
 <tr><td align="center" valign="middle"><small><small><code>ipxact</code></small></small></td><td align="center" valign="middle"><small><small>IP-XACT 1685</small></small></td></tr>
 <tr><td align="center" valign="middle"><small><small><code>core</code></small></small></td><td align="center" valign="middle"><small><small>FuseSoC CAPI2</small></small></td></tr>
 <tr><td align="center" valign="middle"><small><small><code>kconfig</code></small></small></td><td align="center" valign="middle"><small><small>menuconfig 菜单</small></small></td></tr>
+<tr><td align="center" valign="middle"><small><small><code>bsp</code></small></small></td><td align="center" valign="middle"><small><small>C 头 · DTS · SVD · 链接脚本 · CMake</small></small></td></tr>
+<tr><td align="center" valign="middle"><small><small><code>shoumu</code></small></small></td><td align="center" valign="middle"><small><small>寿木三语集成包（C · Rust · Zig）</small></small></td></tr>
 <tr><td align="center" valign="middle"><small><small><code>resolved</code></small></small></td><td align="center" valign="middle"><small><small>解出的配置与来历</small></small></td></tr>
 <tr><td align="center" valign="middle"><small><small><code>tar</code></small></small></td><td align="center" valign="middle"><small><small>自足源码包</small></small></td></tr>
 </table>
@@ -146,7 +150,7 @@ deps: { hwcore: ^0.1, amba: ^0.1 }
 ### 子包说明
 
 <details>
-<summary><sub>八个包，与各自的改动来源</sub></summary>
+<summary><sub>九个包，与各自的改动来源</sub></summary>
 
 <br />
 
@@ -154,7 +158,8 @@ deps: { hwcore: ^0.1, amba: ^0.1 }
 <table>
 <tr><th align="center" valign="middle"><small><small>包</small></small></th><th align="center" valign="middle"><small><small>管什么</small></small></th><th align="center" valign="middle"><small><small>什么变了会逼它改</small></small></th></tr>
 <tr><td align="center" valign="middle"><small><small><code>xirang-core</code></small></small></td><td align="center" valign="middle"><small><small>清单 schema · 层叠与求解 · 依赖与锁 · 矩阵派生</small></small></td><td align="center" valign="middle"><small><small>规范涨版本</small></small></td></tr>
-<tr><td align="center" valign="middle"><small><small><code>xirang-gen</code></small></small></td><td align="center" valign="middle"><small><small>寄存器图 → BSV / C 头 / 测试台 · 装配 → 顶层</small></small></td><td align="center" valign="middle"><small><small>目标语言、契约形态</small></small></td></tr>
+<tr><td align="center" valign="middle"><small><small><code>xirang-gen</code></small></small></td><td align="center" valign="middle"><small><small>寄存器图 → BSV / C 头 / 测试台 · 装配 → 顶层 · 11 语 ABI</small></small></td><td align="center" valign="middle"><small><small>目标语言、契约形态</small></small></td></tr>
+<tr><td align="center" valign="middle"><small><small><code>xirang-solve</code></small></small></td><td align="center" valign="middle"><small><small>组合环最小切点 · 虚通道无死锁 · 技术与插座能力匹配</small></small></td><td align="center" valign="middle"><small><small>求解规则与约束</small></small></td></tr>
 <tr><td align="center" valign="middle"><small><small><code>xirang-area</code></small></small></td><td align="center" valign="middle"><small><small>价目表 · 面积预测 · 回填</small></small></td><td align="center" valign="middle"><small><small>面积模型</small></small></td></tr>
 <tr><td align="center" valign="middle"><small><small><code>xirang-back</code></small></small></td><td align="center" valign="middle"><small><small>驱动综合与仿真工具</small></small></td><td align="center" valign="middle"><small><small>EDA 工具与版本</small></small></td></tr>
 <tr><td align="center" valign="middle"><small><small><code>xirang-out</code></small></small></td><td align="center" valign="middle"><small><small>六种导出目标与读回</small></small></td><td align="center" valign="middle"><small><small>别人的格式</small></small></td></tr>
@@ -170,7 +175,7 @@ deps: { hwcore: ^0.1, amba: ^0.1 }
 ### 本地开发
 
 ```console
-$ git clone --recurse-submodules https://github.com/Tape-Out/xirang && cd xirang
+$ git clone --recurse-submodules https://github.com/OpenXiRang/xirang && cd xirang
 $ uv sync --all-packages && uv run pytest -q && uv run ruff check .
 ```
 
@@ -178,7 +183,7 @@ $ uv sync --all-packages && uv run pytest -q && uv run ruff check .
 
 ### 相关项目
 
-[`xrspec`](https://github.com/Tape-Out/xrspec) 规范 · [`xrskel`](https://github.com/Tape-Out/xrskel) 模板
+[`xrspec`](https://github.com/OpenXiRang/xrspec) 规范 · [`xrskel`](https://github.com/OpenXiRang/xrskel) 模板
 <hr>
 
 ### 许可证

@@ -7,8 +7,9 @@
 
 装配那一层的承诺不同，见 annotate。
 """
-from xirang_core.manifest import Bad, Pkg
+from xirang_core.manifest import Bad, Pkg, load
 from xirang_core.model import Instance, Resolved
+from xirang_core.resolve import resolve_pkg
 
 
 def _interp(points: dict, x: float, delta: bool = False) -> float:
@@ -73,7 +74,7 @@ def _term(spec: dict, vals, delta: bool = False) -> float:
     return a
 
 
-def measured(pkg: Pkg, vals) -> float | None:
+def measured(pkg: Pkg, vals, *, area_doc: dict | None = None, metric: str = "um2") -> float | None:
     """这套旋钮实测过吗。实测过就不必再猜，也不必抬余量。
 
     每一行必须把旋钮写全。少写一个，那一行就把「那个旋钮取任意值」都认成
@@ -81,49 +82,40 @@ def measured(pkg: Pkg, vals) -> float | None:
     2 个上下文那次实测，直接返回一个小了五倍的数，还不抬余量。
     """
     knobs = set(pkg.ip.get("params") or {}) | set(pkg.ip.get("features") or {})
-    for row in (pkg.ip.get("area") or {}).get("measured", []) or []:
+    area = area_doc if area_doc is not None else (pkg.ip.get("area") or {})
+    for row in area.get("measured", []) or []:
+        if metric not in row:
+            continue
         at = row.get("at") or {}
         miss = sorted(knobs - set(at))
         if miss:
             raise Bad(f"{pkg.name} 的实测点 {at} 没写全旋钮 {miss}——"
                       f"少写一个就等于声称那个旋钮取什么值都是这个面积")
         if all(k in vals and vals[k].value == v for k, v in at.items()):
-            return float(row["um2"])
+            return float(row[metric])
     return None
 
 
-def price(pkg: Pkg, vals, lift: bool = True) -> tuple[float, dict[str, float]]:
-    """返回 (总面积, 每个旋钮各摊多少)。后者是面板第五问的答案。
-
-    `lift` 决定要不要抬上界。叶子独立综合时要抬——那是上界承诺；装配里不抬，
-    因为装配另有自己的比例项，两者叠在一起会保守到没法用来比较配置。
-    """
-    area = pkg.ip.get("area") or {}
+def _price_from_doc(pkg: Pkg, area: dict, vals, *, lift: bool = True,
+                    metric: str = "um2", use_measured: bool = True) -> tuple[float, dict[str, float]]:
+    """共用标定预测引擎：同时服务 ASIC 与 FPGA 多目标指标及留一法证伪。"""
     per_knob: dict[str, float] = {}
-    hit = measured(pkg, vals)
-    if hit is not None:
-        return hit, per_knob
-    # 没有价目表的包此前静默算成零。soc-linux 的核就这么被漏掉了——
-    # 面板报 9,801，实际近 60,000，而它一声不吭。「不认识的键必须报错」
-    # 同样适用于「没量过的面积」：答不出来就得说答不出来。
-    # 装配自己没有 RTL，面积来自它的实例，所以不必有 base。
-    # 库包同理：它的固定项写了就用，没写就是零。
-    if not area.get("base") and not pkg.is_assembly and not pkg.is_library:
+    if use_measured:
+        hit = measured(pkg, vals, area_doc=area, metric=metric)
+        if hit is not None:
+            return hit, per_knob
+    if not area.get("base") and not pkg.is_assembly and not pkg.is_library and not pkg.is_target:
         raise Bad(f"{pkg.name} 没有价目表，面积算不出来——"
                   f"先跑一次 xirang build --neutral 把它量出来")
-    total = _term(area.get("base"), vals)
+    base_spec = area.get("base")
+    total = float(base_spec) if isinstance(base_spec, (int, float)) else _term(base_spec, vals)
 
-    # 第二个、第三个参数。基线曲线只沿一个旋钮走，别的参数各给一条**增量**
-    # 曲线：默认值处必须是 0，否则基线被算两次。没有这一段的时候，
-    # plic 的 contexts 从 1 调到 16 预测纹丝不动，而叶子价目表说自己是上界。
     for pn, spec in (area.get("params") or {}).items():
         if pn not in vals:
             raise Bad(f"价目表引用了不存在的旋钮 {pn}")
         pts = spec.get("points")
         if not pts:
             raise Bad(f"{pkg.name} 的 params.{pn} 得给一条 points 曲线")
-        # 参数的代价可以挂在某个特性上：mbox 的锁数只在自旋锁开着时算数，
-        # 关掉之后一把锁也不例化，曲线照加就高估三倍多。
         gate = spec.get("when")
         if gate is not None:
             if gate not in (pkg.ip.get("features") or {}):
@@ -135,30 +127,105 @@ def price(pkg: Pkg, vals, lift: bool = True) -> tuple[float, dict[str, float]]:
         if dflt is not None and abs(_interp(pts, float(dflt), True)) > 1e-6:
             raise Bad(f"{pkg.name} 的 params.{pn} 是增量曲线，"
                       f"默认值 {dflt} 处必须为 0，否则基线被算两次")
-        # 增量为负不一定是错：旋钮取值低于默认值时，它相对默认配置本来就该是负的
-        # （plic 的 contexts 默认 2，取 1 就是 -2,636.48）。真正要挡的是格点之外
-        # 沿下降段外推出来的负数，那一条在 _interp 里挡掉了。
         cost = _interp(pts, float(vals[pn].value), True)
         per_knob[pn] = cost
         total += cost
 
+    feat_area_map = area.get("features") or {}
     for fn, f in (pkg.ip.get("features") or {}).items():
         v = vals[fn].value
-        spec = f.get("area")
+        spec = feat_area_map.get(fn) if fn in feat_area_map else f.get("area")
         if not spec:
             continue
         if f.get("type", "bool") == "choice":
-            # choice 的价目按档位取
             cost = _term(spec.get(v), vals, True) if isinstance(spec, dict) else 0.0
         else:
             cost = _term(spec, vals, True) if v else 0.0
         per_knob[fn] = cost
         total += cost
 
-    m = float((pkg.ip.get("area") or {}).get("margin", 0.0))
+    m = float(area.get("margin", 0.0))
     if lift and m:
         total *= (1.0 + m)
     return total, per_knob
+
+
+def price(pkg: Pkg, vals, lift: bool = True) -> tuple[float, dict[str, float]]:
+    """返回 (总面积, 每个旋钮各摊多少)。后者是面板第五问的答案。"""
+    return _price_from_doc(pkg, pkg.ip.get("area") or {}, vals, lift=lift)
+
+
+def load_target_price(pkg: Pkg, target: str | None = None) -> dict:
+    """按 B8 PriceABI 查找目标标定包 price/<target>.yaml，缺省回退 ip.yaml 的 area。"""
+    tgt = target or pkg.ip.get("target")
+    if tgt:
+        tf = pkg.root / "price" / f"{tgt}.yaml"
+        if tf.is_file():
+            return dict(load(tf))
+    p = pkg.ip.get("price")
+    if isinstance(p, str) and (pkg.root / p).is_file():
+        return dict(load(pkg.root / p))
+    if isinstance(p, dict):
+        return dict(p)
+    return dict(pkg.ip.get("area") or {})
+
+
+def price_target(pkg: Pkg, vals, *, target: str | None = None, lift: bool = True) -> dict:
+    """计算 ASIC (um2) 或 FPGA (lut/ff/bram/dsp) 解耦目标成本向量。"""
+    doc = load_target_price(pkg, target)
+    tgt = str(target or doc.get("target") or pkg.ip.get("target") or "default")
+    if not doc:
+        raise Bad(f"{pkg.name} 找不到目标 {tgt} 的标定表，也无回退 area")
+    if isinstance(sub := doc.get("metrics"), dict) and sub:
+        out_metrics: dict[str, float] = {}
+        per: dict[str, dict[str, float]] = {}
+        for mname, mdoc in sub.items():
+            val, pk = _price_from_doc(
+                pkg, mdoc, vals, lift=lift, metric=mname, use_measured=True)
+            out_metrics[mname] = val
+            per[mname] = pk
+        return {"target": tgt, "metrics": out_metrics, "per_knob": per}
+    metric = str(doc.get("metric") or "um2")
+    val, pk = _price_from_doc(pkg, doc, vals, lift=lift, metric=metric, use_measured=True)
+    return {"target": tgt, "metric": metric, metric: val,
+            "metrics": {metric: val}, "per_knob": pk}
+
+
+def leave_one_out_falsify(pkg: Pkg, area_doc: dict | None = None,
+                          *, target: str | None = None) -> list[str]:
+    """B8 PriceABI 留一法交叉证伪：检验所有实测行是否被模型上界安全包络。"""
+    area = area_doc if area_doc is not None else load_target_price(pkg, target)
+    if not area:
+        return []
+    err_spec = area.get("error") or {}
+    if err_spec.get("sign") not in (None, "over"):
+        return []
+    rows = area.get("measured") or []
+    if not rows or not area.get("base"):
+        return []
+    metric = str(area.get("metric") or ("lut" if "lut" in rows[0] else "um2"))
+    worst_def = 0.0
+    bad_rows: list[str] = []
+    for row in rows:
+        if metric not in row:
+            continue
+        actual = float(row[metric])
+        if actual <= 0:
+            continue
+        at = dict(row.get("at") or {})
+        vals = resolve_pkg(pkg, {}, f"{pkg.path} (loo)", None, at)
+        pred, _ = _price_from_doc(
+            pkg, area, vals, lift=True, metric=metric, use_measured=False)
+        if pred + 1e-6 < actual:
+            deficit = (actual - pred) / actual
+            worst_def = max(worst_def, deficit)
+            bad_rows.append(f"{at}: 预测 {pred:,.2f} < 实测 {actual:,.2f}")
+    if not bad_rows:
+        return []
+    cur_m = float(area.get("margin", 0.0))
+    need_m = (1.0 + cur_m) / max(1e-9, 1.0 - worst_def) - 1.0
+    return [f"XR-PRICE-001 {pkg.name} 留一法证伪失败（误差 sign=over 被击穿，需 margin >= {need_m:.3f}）："
+            + "；".join(bad_rows)]
 
 
 # 装配层的偏差口径：由上面三个实测点定，留一点余头。超出就是模型该重看了。

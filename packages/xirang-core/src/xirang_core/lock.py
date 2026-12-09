@@ -68,10 +68,13 @@ def digest(pkg: Pkg) -> str:
     return "sha256:" + h.hexdigest()[:32]
 
 
-def _sources(pkg: Pkg) -> dict[str, dict]:
-    """把 deps 归一成 {名字: 来源描述}。裸字符串即版本区间，支持 cargo 键。"""
+def _sources(pkg: Pkg, *, include_dev: bool = False) -> dict[str, dict]:
+    """把 deps 与可选 dev_deps 归一成 {名字: 来源描述}。裸字符串即版本区间，支持 cargo 键。"""
     out = {}
-    for name, spec in (pkg.ip.get("deps") or {}).items():
+    items = list((pkg.ip.get("deps") or {}).items())
+    if include_dev:
+        items += list((pkg.ip.get("dev_deps") or {}).items())
+    for name, spec in items:
         if isinstance(spec, str):
             out[name] = {"req": spec}
         elif isinstance(spec, dict):
@@ -178,7 +181,9 @@ def locate(by: Pkg, name: str, spec: dict, index: dict[str, Pkg],
 def resolve_deps(top: Pkg, index: dict[str, Pkg],
                  sources: dict | None = None,
                  ws_deps: dict | None = None,
-                 ws_patches: dict | None = None) -> dict[str, Pkg]:
+                 ws_patches: dict | None = None,
+                 *,
+                 include_dev: bool = False) -> dict[str, Pkg]:
     """从顶层走一遍依赖图（支持 package 别名、workspace 树继承与多层 patch）。"""
     out: dict[str, Pkg] = {top.name: top}
     seen_req: dict[str, tuple[str, str]] = {}
@@ -210,7 +215,7 @@ def resolve_deps(top: Pkg, index: dict[str, Pkg],
 
     while stack:
         cur = stack.pop()
-        for name, spec in _sources(cur).items():
+        for name, spec in _sources(cur, include_dev=include_dev).items():
             want(cur, name, spec.get("req") or spec.get("version") or "*", spec)
         for inst in cur.ip.get("instances", []) or []:
             want(cur, inst["of"], "*")      # 例化不带版本区间，但一样要存在

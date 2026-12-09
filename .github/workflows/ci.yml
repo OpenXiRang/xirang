@@ -11,6 +11,8 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: recursive
       - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
         with:
           python-version: '3.14'
@@ -27,7 +29,9 @@ jobs:
       # F 与 E9 是真错：未定义的名字、引用在赋值之前、语法错。
       # 「局部变量遮蔽同名导入」归 F823——那一条让整条命令挂过一次。
       - name: 静态检查
-        run: uv run ruff check packages tests
+        run: |
+          uv run ruff check packages tests
+          uv run python tests/test_structure.py
 
       - name: 测试
         run: uv run pytest tests -q -rfE
@@ -39,3 +43,5 @@ jobs:
           uv run ran doctor --plugins
           uv run ran venv --help
           uv run ran worktree --help
+          uv run ran solve --help
+          uv run ran abi --help

@@ -7,7 +7,8 @@ import shutil
 from xirang_core.lock import write_lock
 from xirang_core.manifest import Bad, Pkg
 
-BUS_PKGS = frozenset({"amba", "wishbone", "tilelink"})
+BUS_PKGS = frozenset({"amba", "tilelink", "wishbone", "obi", "avalon", "ucie"})
+PDK_LEAK_NEEDLES = ("ics55_", "sky130_", "sg13g2_", "gf180mcu_", "tc_io_", "S55N", "SP22")
 PERMISSIVE_LICS = frozenset({"MIT", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Apache-2.0", "MulanPSL-2.0",
                              "MIT OR Apache-2.0 OR MulanPSL-2.0"})
 COPYLEFT_LICS = frozenset({"GPL-2.0", "GPL-3.0", "AGPL-3.0", "CC-BY-SA-4.0", "NONE", ""})
@@ -87,6 +88,8 @@ def audit_workspace(pkgs: dict[str, Pkg], *, view: str = "syn") -> list[dict]:
             if bad_bus:
                 findings.append({"code": "XR-DEP-006", "level": "error", "pkg": name,
                                  "message": f"叶子 IP 不得直接依赖总线包: {bad_bus}"})
+                findings.append({"code": "XR-DIP-001", "level": "error", "pkg": name,
+                                 "message": f"生产 deps 违反依赖倒置直连总线 {bad_bus}，请移至 dev_deps"})
 
         for sub in ("ip.yaml", "regmap.yaml"):
             fp = pkg.root / sub
@@ -96,9 +99,19 @@ def audit_workspace(pkgs: dict[str, Pkg], *, view: str = "syn") -> list[dict]:
         hw = pkg.root / "hwsrc"
         if hw.is_dir():
             for f in hw.rglob("*"):
-                if f.is_file() and b"\r\n" in f.read_bytes():
+                if not f.is_file():
+                    continue
+                raw = f.read_bytes()
+                if b"\r\n" in raw:
                     findings.append({"code": "XR-SRC-005", "level": "error", "pkg": name,
                                      "file": str(f), "message": f"{f.name} 含 CRLF 行尾"})
+                if not pkg.is_target and f.suffix in (".bsv", ".bs", ".v", ".sv", ".vhd"):
+                    txt = raw.decode("utf-8", errors="ignore")
+                    leaked = [n for n in PDK_LEAK_NEEDLES if n in txt]
+                    if leaked:
+                        findings.append({"code": "XR-TECH-001", "level": "error", "pkg": name,
+                                         "file": str(f),
+                                         "message": f"{f.name} 非 target 包直连具体工艺原语: {leaked}"})
     return findings
 
 

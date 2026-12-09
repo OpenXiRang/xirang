@@ -11,11 +11,13 @@ def export_schemas() -> dict[str, dict]:
         "required": ["name", "version"],
         "additionalProperties": False,
         "properties": {
-            k: ({"type": "string"} if k in ("name", "version", "spec", "kind", "bus")
+            k: ({"type": "string"} if k in ("name", "version", "spec", "kind", "mode", "bus", "target")
                 else {"type": ["object", "array", "string", "boolean"]})
             for k in sorted(manifest.TOP_KEYS - {"__path__"})
         },
     }
+    ip_schema["properties"]["kind"] = {"type": "string", "enum": ["ip", "library", "target"]}
+    ip_schema["properties"]["mode"] = {"type": "string", "enum": ["universal", "waist"]}
     ip_schema["properties"]["asic"] = {
         "type": "object",
         "additionalProperties": False,
@@ -60,8 +62,27 @@ def export_schemas() -> dict[str, dict]:
             "tasks": {"type": "object"},
         },
     }
+    price_schema = {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "XiRang Target Price Calibration (price/<target>.yaml)",
+        "type": "object",
+        "required": ["target"],
+        "properties": {
+            "target": {"type": "string"},
+            "model": {"type": "string", "enum": ["linear-additive", "measured-points", "points-additive"]},
+            "metric": {"type": "string", "enum": ["um2", "lut", "ff", "bram", "dsp"]},
+            "base": {"type": ["object", "number"]},
+            "params": {"type": "object"},
+            "features": {"type": "object"},
+            "margin": {"type": "number"},
+            "error": {"type": "object"},
+            "corner": {"type": "object"},
+            "measured": {"type": "array"},
+        },
+    }
     return {
         "ip.schema.json": ip_schema,
         "regmap.schema.json": regmap_schema,
         "workspace.schema.json": ws_schema,
+        "price.schema.json": price_schema,
     }

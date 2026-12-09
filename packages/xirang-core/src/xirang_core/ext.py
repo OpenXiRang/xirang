@@ -14,7 +14,7 @@ import pathlib
 import sys
 from typing import Any
 
-from xirang_core.manifest import Bad
+from xirang_core.errors import Bad
 from xirang_core.when import match_when
 
 HOOK_EVENTS: tuple[str, ...] = (
@@ -98,6 +98,32 @@ class CheckSpec:
 
 
 @dataclasses.dataclass(frozen=True)
+class FabricSpec:
+    name: str
+    topology: str = "xbar"
+    coherent: bool = False
+    desc: str = ""
+
+
+@dataclasses.dataclass(frozen=True)
+class SocketSpec:
+    name: str
+    kind: str
+    tier: str = ""
+    ifaces: tuple[str, ...] = ()
+    desc: str = ""
+
+
+@dataclasses.dataclass(frozen=True)
+class TargetSpec:
+    name: str
+    kind: str = "sim"
+    provides: tuple[str, ...] = ()
+    metrics: tuple[str, ...] = ("um2",)
+    desc: str = ""
+
+
+@dataclasses.dataclass(frozen=True)
 class HookSpec:
     event: str
     name: str
@@ -147,13 +173,16 @@ def _knobs_of(ctx: HookCtx) -> dict[str, Any] | None:
 
 
 class Registry:
-    """息壤八类一等扩展点与工作流 Hook 注册表。"""
+    """息壤十一类一等扩展点与工作流 Hook 注册表。"""
 
     def __init__(self) -> None:
         self.plugins: dict[str, PluginInfo] = {}
         self.drivers: dict[str, DriverSpec] = {}
         self.buses: dict[str, BusSpec] = {}
         self.profiles: dict[str, ProfileSpec] = {}
+        self.fabrics: dict[str, FabricSpec] = {}
+        self.sockets: dict[str, SocketSpec] = {}
+        self.targets: dict[str, TargetSpec] = {}
         self.exporters: dict[str, Any] = {}
         self.importers: dict[str, ImporterSpec] = {}
         self.backends: dict[str, BackendSpec] = {}
@@ -175,6 +204,15 @@ class Registry:
 
     def register_profile(self, spec: ProfileSpec, *, override: bool = False) -> None:
         self._put(self.profiles, spec.name, spec, "profile", override)
+
+    def register_fabric(self, spec: FabricSpec, *, override: bool = False) -> None:
+        self._put(self.fabrics, spec.name, spec, "fabric", override)
+
+    def register_socket(self, spec: SocketSpec, *, override: bool = False) -> None:
+        self._put(self.sockets, spec.name, spec, "socket", override)
+
+    def register_target(self, spec: TargetSpec, *, override: bool = False) -> None:
+        self._put(self.targets, spec.name, spec, "target", override)
 
     def register_exporter(self, target: Any, *, override: bool = False) -> None:
         self._put(self.exporters, target.name, target, "exporter", override)
@@ -324,3 +362,46 @@ class Registry:
 
 
 REGISTRY = Registry()
+
+for _drv, _ddesc in (
+    ("bsv", "Bluespec SystemVerilog native compiler driver"),
+    ("bh", "Bluespec Haskell (Classic) native compiler driver"),
+    ("verilog", "IEEE 1364 Verilog-2001/2005 frontend driver"),
+    ("sv", "IEEE 1800 SystemVerilog frontend driver"),
+    ("vhdl", "IEEE 1076 VHDL-2008/2019 frontend driver"),
+    ("chisel", "Chisel / FIRRTL compiler driver"),
+    ("spinal", "SpinalHDL Scala generator driver"),
+    ("veryl", "Veryl hardware description compiler driver"),
+    ("amaranth", "Amaranth Python HDL elaboration driver"),
+    ("clash", "Clash Haskell-to-HDL compiler driver"),
+    ("circt", "CIRCT / MLIR / ESI lowering driver"),
+):
+    REGISTRY.register_driver(DriverSpec(name=_drv, desc=_ddesc), override=True)
+
+for _fab in (
+    FabricSpec("xbar", topology="crossbar", coherent=False, desc="Mixed-speed parameterized crossbar"),
+    FabricSpec("noc", topology="mesh", coherent=True, desc="VC-stratified network-on-chip"),
+    FabricSpec("bridge", topology="adapter", coherent=False, desc="Protocol/CDC/width adapter engine"),
+):
+    REGISTRY.register_fabric(_fab, override=True)
+
+for _sock in (
+    SocketSpec("core-m", kind="core", tier="M", ifaces=("RegManager", "EventIf"), desc="MCU core socket"),
+    SocketSpec("core-a", kind="core", tier="A", ifaces=("MemManager", "EventIf"), desc="Application core socket"),
+    SocketSpec("core-s", kind="core", tier="S", ifaces=("CohManager", "MemManager", "EventIf"), desc="Superscalar coherent core socket"),
+    SocketSpec("accel", kind="accel", tier="S", ifaces=("MemManager", "StreamSrc", "StreamSnk"), desc="Co-processor / RoCC / CV-X-IF socket"),
+    SocketSpec("device", kind="device", ifaces=("RegIf", "RegTarget", "StreamSrc", "StreamSnk"), desc="Peripheral IP socket"),
+    SocketSpec("subsys", kind="subsys", ifaces=("RegTarget", "MemManager", "EventIf"), desc="Reusable subsystem socket"),
+    SocketSpec("die", kind="die", ifaces=("D2DIf", "CohIf", "SysIf"), desc="2.5D/3D chiplet die socket"),
+):
+    REGISTRY.register_socket(_sock, override=True)
+
+_TECH_ALL = ("tech.sram", "tech.pad", "tech.clk", "tech.pwr", "tech.phy", "tech.flow")
+for _tgt in (
+    TargetSpec("pdkics55", kind="asic", provides=_TECH_ALL, metrics=("um2", "fmax_mhz", "pw_mw"), desc="ICS55 PDK target"),
+    TargetSpec("pdksky130", kind="asic", provides=_TECH_ALL, metrics=("um2", "fmax_mhz", "pw_mw"), desc="SkyWater 130nm PDK target"),
+    TargetSpec("pdkihp130", kind="asic", provides=_TECH_ALL, metrics=("um2", "fmax_mhz", "pw_mw"), desc="IHP SG13G2 130nm PDK target"),
+    TargetSpec("fpgatarget", kind="fpga", provides=_TECH_ALL, metrics=("lut", "ff", "bram", "dsp"), desc="FPGA LUT/BRAM/DSP target"),
+    TargetSpec("simbehav", kind="sim", provides=_TECH_ALL, metrics=("um2",), desc="Portable behavioral and formal target"),
+):
+    REGISTRY.register_target(_tgt, override=True)
