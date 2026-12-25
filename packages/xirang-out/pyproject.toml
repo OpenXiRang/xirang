@@ -25,7 +25,7 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://openxirang.github.io"
+Homepage = "https://openxirang.github.io/xirang/"
 Repository = "https://github.com/OpenXiRang/xirang"
 Issues = "https://github.com/OpenXiRang/xirang/issues"
 Documentation = "https://github.com/OpenXiRang/xrspec"

@@ -272,6 +272,14 @@ def _add_common(p: argparse.ArgumentParser) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    try:
+        from shoumu.cli import main as _shoumu_main
+    except ModuleNotFoundError:
+        return _compat_main(argv)
+    return _shoumu_main(argv)
+
+
+def _compat_main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="smu", description="ShouMu (寿木) multi-language SoC SDK CLI")
     ap.add_argument("--version", action="version", version=f"shoumu {_ver()} (xirang {_ver()})")
     ap.add_argument("-p", "--path", action="append", help="Package search root")
