@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import Scene from './art/Scene';
-import { dict, type Lang } from './i18n';
+import { projects } from './projects';
+import { dict } from './i18n';
 import { useLang, useTheme } from './theme';
 import Home from './views/Home';
 import Guide from './views/Guide';
@@ -31,57 +32,67 @@ export default function App() {
   const [view, setView] = useState<ViewId>('home');
   const theme = useTheme();
   const [lang, setLang] = useLang();
-  const t = dict[lang as Lang];
-  const navKey = { home: 'home', guide: 'guide', reference: 'reference', topology: 'topology', budget: 'budget' } as const;
+  const t = dict[lang];
+  const front = view === 'home';
+
+  function navigate(next: ViewId) {
+    setView(next);
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }
 
   return (
-    <div className="app">
-      <Scene />
+    <div className={front ? 'app front' : 'app inside'}>
       <header className="masthead">
-        <a className="brand" href="https://openxirang.github.io/xirang/">
+        <button className="brand" onClick={() => navigate('home')}>
           <Logo />
-          <span className="brand-name">{t.hero.title}</span>
-          <span className="brand-latin">- {t.hero.zh}</span>
-        </a>
-        <span className="brand-tag">{t.hero.tag}</span>
-        <div className="celestial" role="group" aria-label="appearance">
-          <button
-            className="seal-btn"
-            aria-label="theme"
-            aria-pressed={theme.mode === 'dark'}
-            title={theme.mode}
-            onClick={() => theme.toggle()}
-          >
-            {t.theme[theme.mode]}
-          </button>
-          <button
-            className="seal-btn"
-            aria-label="language"
-            onClick={() => setLang(lang === 'en' ? 'zh' : 'en')}
-          >
+          XiRang
+        </button>
+        <nav className="ridge-nav" aria-label={lang === 'zh' ? '主导航' : 'Main'}>
+          {VIEWS.map((v) => (
+            <button
+              key={v}
+              className="tag"
+              aria-current={view === v ? 'page' : undefined}
+              onClick={() => navigate(v)}
+            >
+              {t.nav[v]}
+              <svg viewBox="0 0 44 12" aria-hidden="true">
+                <path d="M1 8C12 7 13 0 21 3S30 8 43 3C33 12 25 6 20 6S9 10 1 8Z" />
+              </svg>
+            </button>
+          ))}
+        </nav>
+        <div className="celestial">
+          <a href="https://github.com/OpenXiRang/xirang" aria-label="GitHub" title="GitHub">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12 1a11 11 0 0 0-3.47 21.44c.55.1.75-.24.75-.53v-2.04c-3.06.67-3.7-1.29-3.7-1.29-.5-1.27-1.22-1.61-1.22-1.61-1-.69.08-.67.08-.67 1.1.08 1.69 1.14 1.69 1.14.98 1.68 2.57 1.2 3.2.92.1-.7.38-1.2.7-1.47-2.44-.28-5-1.22-5-5.44 0-1.2.43-2.18 1.13-2.95-.11-.28-.49-1.4.11-2.91 0 0 .93-.3 3.03 1.13a10.46 10.46 0 0 1 5.51 0c2.1-1.43 3.02-1.13 3.02-1.13.61 1.51.23 2.63.12 2.91.7.77 1.13 1.75 1.13 2.95 0 4.23-2.57 5.15-5.02 5.43.39.34.75 1.02.75 2.07v2.96c0 .3.2.64.76.53A11 11 0 0 0 12 1Z" />
+            </svg>
+          </a>
+          <span className="hairline" />
+          <button className="seal-btn" aria-label="language" onClick={() => setLang(lang === 'en' ? 'zh' : 'en')}>
             {lang === 'en' ? '中' : 'EN'}
+          </button>
+          <button className="seal-btn" aria-label="theme" aria-pressed={theme.mode === 'dark'}
+            title={theme.mode === 'dark' ? t.theme.light : t.theme.dark} onClick={theme.toggle}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"
+              strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              {theme.mode === 'light' ? (
+                <path d="M21 14A9.3 9.3 0 0 1 10 3a9.28 9.28 0 1 0 11 11Z" />
+              ) : (
+                <>
+                  <circle cx="12" cy="12" r="4.6" />
+                  <path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l1.6 1.6M18.4 18.4 20 20M20 4l-1.6 1.6M5.6 18.4 4 20" />
+                </>
+              )}
+            </svg>
           </button>
         </div>
       </header>
 
-      <nav className="ridge-nav" aria-label="views">
-        {VIEWS.map((v) => (
-          <button
-            key={v}
-            className="tag"
-            data-active={view === v}
-            title={t.navTitle[navKey[v]]}
-            onClick={() => setView(v)}
-          >
-            {t.nav[navKey[v]]}
-            <i className="dot" />
-          </button>
-        ))}
-      </nav>
-
       <main className="stage">
+        {!front && <Scene />}
         <section className="view" key={view}>
-          {view === 'home' && <Home t={t} lang={lang} onGo={setView} />}
+          {view === 'home' && <Home t={t} lang={lang} onGo={navigate} />}
           {view === 'guide' && <Guide t={t} />}
           {view === 'reference' && <Canon t={t} />}
           {view === 'topology' && <Vista t={t} />}
@@ -89,8 +100,8 @@ export default function App() {
         </section>
         <footer className="foot">
           <a href="https://github.com/OpenXiRang/xirang">GitHub</a>
-          <a href="https://github.com/OpenXiRang">{t.foot.org}</a>
-          <a href="https://openxirang.github.io/shoumu/">{t.foot.sister}</a>
+          <a href={projects.world}>{t.foot.org}</a>
+          <a href={projects.shoumu}>{t.foot.sister}</a>
           <a href="https://github.com/OpenXiRang/xrspec">{t.foot.spec}</a>
           <span className="foot-license">{t.foot.license}</span>
         </footer>
