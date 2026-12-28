@@ -56,3 +56,6 @@
     --dur-fast: 1ms;
   }
 }
+
+:root { --seal-char: '息'; }
+
