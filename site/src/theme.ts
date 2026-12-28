@@ -74,9 +74,4 @@ export function initShell() {
   document.documentElement.lang = detectLang() === 'zh' ? 'zh-CN' : 'en';
   cached = detect();
   document.documentElement.dataset.theme = cached;
-  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => {
-    cached = e.matches ? 'dark' : 'light';
-    document.documentElement.dataset.theme = cached;
-    emit();
-  });
 }
