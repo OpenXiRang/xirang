@@ -600,3 +600,92 @@
   color: color-mix(in srgb, var(--seal) 82%, var(--ink));
   opacity: 0.9;
 }
+
+/* --- identity: stone tablet grove — carved steles, monumental colophon --- */
+.tag {
+  width: 52px;
+  height: 74px;
+  border-radius: 2px 2px 6px 6px;
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--stone) 70%, var(--paper)), color-mix(in srgb, var(--paper) 82%, var(--stone)));
+  box-shadow:
+    0 12px 20px -12px var(--shadow),
+    inset 0 3px 0 color-mix(in srgb, var(--paper) 70%, transparent);
+  font-size: 17px;
+}
+
+.tag::before {
+  top: -1px;
+  width: 22px;
+  height: 5px;
+  border-radius: 0 0 4px 4px;
+  background: linear-gradient(90deg, var(--stone-2), color-mix(in srgb, var(--stone-2) 50%, var(--paper)), var(--stone-2));
+}
+
+.tag::after {
+  inset: 6px 6px 10px 6px;
+  border-radius: 2px 2px 4px 4px;
+  border-color: color-mix(in srgb, var(--ink) 14%, transparent);
+}
+
+.tag:hover {
+  transform: translateX(-6px) translateY(-2px);
+}
+
+.tag[data-active='true'] {
+  transform: translateX(-8px);
+  box-shadow:
+    0 14px 24px -10px color-mix(in srgb, var(--seal) 45%, transparent),
+    inset 0 3px 0 color-mix(in srgb, var(--paper) 40%, transparent);
+}
+
+.stele {
+  border-radius: 4px 4px 10px 10px;
+  background:
+    linear-gradient(
+      172deg,
+      color-mix(in srgb, var(--stone) 78%, var(--paper)),
+      color-mix(in srgb, var(--paper) 70%, var(--stone)) 12%,
+      color-mix(in srgb, var(--paper) 62%, var(--stone)) 88%,
+      color-mix(in srgb, var(--stone) 62%, var(--paper))
+    );
+  box-shadow:
+    0 28px 52px -34px var(--shadow),
+    inset 0 4px 0 color-mix(in srgb, var(--paper) 42%, transparent),
+    inset 0 -10px 22px -18px color-mix(in srgb, var(--ink) 42%, transparent);
+}
+
+.stele::before {
+  inset: 0 0 auto 0;
+  width: auto;
+  height: 7px;
+  background:
+    linear-gradient(90deg, transparent 2%, color-mix(in srgb, var(--seal) 30%, transparent) 2%, color-mix(in srgb, var(--seal) 30%, transparent) 98%, transparent 98%);
+  clip-path: polygon(0 0, 100% 0, 100% 32%, 62% 100%, 38% 100%, 0 32%);
+}
+
+.hero {
+  padding-left: clamp(8px, 4vw, 56px);
+  border-left: 2px solid color-mix(in srgb, var(--seal) 22%, transparent);
+}
+
+.hero h1 {
+  letter-spacing: 0.12em;
+  font-size: clamp(2.6rem, 8vw, 5.6rem);
+}
+
+.hero::before {
+  content: '';
+  position: absolute;
+  left: -2px;
+  top: 12%;
+  bottom: 12%;
+  width: 2px;
+  background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--seal) 30%, transparent), transparent);
+}
+
+.sec > h2 {
+  letter-spacing: 0.42em;
+  padding-bottom: 0.5em;
+  border-bottom: 1px solid color-mix(in srgb, var(--ink) 12%, transparent);
+}
