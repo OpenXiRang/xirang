@@ -1,0 +1,58 @@
+:root {
+  --paper: #f2ede1;
+  --paper-2: #e9e2d0;
+  --ink: #1c2b26;
+  --ink-soft: #3c4f47;
+  --ink-faint: #6d7f76;
+  --celadon: #4e6b63;
+  --celadon-2: #7d9a90;
+  --ochre: #b08a5e;
+  --seal: #a8432f;
+  --mist: rgba(242, 237, 225, 0.62);
+  --stone: #d8cdb4;
+  --stone-2: #c4b594;
+  --shadow: rgba(28, 43, 38, 0.14);
+  --glow: rgba(242, 237, 225, 0.85);
+  --wash-1: rgba(125, 154, 144, 0.22);
+  --wash-2: rgba(78, 107, 99, 0.34);
+  --wash-3: rgba(28, 43, 38, 0.5);
+  --sel-bg: rgba(168, 67, 47, 0.22);
+}
+
+[data-theme='dark'] {
+  --paper: #12191c;
+  --paper-2: #182226;
+  --ink: #cdd8d2;
+  --ink-soft: #9fb0a8;
+  --ink-faint: #6e8079;
+  --celadon: #7fa89e;
+  --celadon-2: #5d8078;
+  --ochre: #c9a06a;
+  --seal: #c96a52;
+  --mist: rgba(18, 25, 28, 0.55);
+  --stone: #24332f;
+  --stone-2: #2d3f39;
+  --shadow: rgba(0, 0, 0, 0.4);
+  --glow: rgba(205, 216, 210, 0.12);
+  --wash-1: rgba(127, 168, 158, 0.12);
+  --wash-2: rgba(127, 168, 158, 0.2);
+  --wash-3: rgba(205, 216, 210, 0.28);
+  --sel-bg: rgba(201, 106, 82, 0.3);
+}
+
+:root {
+  --font-serif: 'Spectral', 'Noto Serif SC', 'Songti SC', Georgia, serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  --ease-ink: cubic-bezier(0.33, 0.05, 0.2, 1);
+  --dur-slow: 720ms;
+  --dur-mid: 380ms;
+  --dur-fast: 180ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-slow: 1ms;
+    --dur-mid: 1ms;
+    --dur-fast: 1ms;
+  }
+}

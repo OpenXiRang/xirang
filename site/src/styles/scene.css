@@ -1,0 +1,81 @@
+.scene {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.9;
+}
+
+.par {
+  transform: translateY(var(--par, 0px));
+}
+
+.par-far {
+  transform: translateY(var(--par-far, 0px));
+}
+
+.drift {
+  animation: drift 26s var(--ease-ink) infinite alternate;
+}
+
+.drift.a2 {
+  animation-duration: 34s;
+  animation-delay: -8s;
+}
+
+.drift.a3 {
+  animation-duration: 42s;
+  animation-delay: -16s;
+}
+
+@keyframes drift {
+  from {
+    transform: translateX(-34px);
+    opacity: 0.38;
+  }
+  to {
+    transform: translateX(38px);
+    opacity: 0.62;
+  }
+}
+
+.bird {
+  animation: glide 18s linear infinite;
+}
+
+.bird.b2 {
+  animation-duration: 23s;
+  animation-delay: -6s;
+}
+
+.bird.b3 {
+  animation-duration: 27s;
+  animation-delay: -13s;
+}
+
+@keyframes glide {
+  0% {
+    transform: translate(0, 0);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.62;
+  }
+  82% {
+    opacity: 0.5;
+  }
+  100% {
+    transform: translate(210px, -46px);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drift,
+  .bird {
+    animation: none;
+    opacity: 0.55;
+  }
+}
