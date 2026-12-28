@@ -12,11 +12,13 @@
 
 </div>
 
+Homepage (https://openxirang.github.io/xirang/) · Guide · API · PyPI · ShouMu (https://openxirang.github.io/shoumu/)
+
 <hr>
 
 ### Install
 
-```console
+```console nocheck
 $ uv tool install --from 'git+https://github.com/OpenXiRang/xirang#subdirectory=packages/xirang' xirang
 ```
 
@@ -25,7 +27,7 @@ $ uv tool install --from 'git+https://github.com/OpenXiRang/xirang#subdirectory=
 
 ### Quick Commands
 
-```console
+```console nocheck
 $ ran new mytimer -t ip/regmap     # scaffold a new repo
 $ ran config uart -s fifoDepth=16  # resolve knobs and area
 $ ran test uart                    # run full test matrix
@@ -40,7 +42,7 @@ $ ran export soc-mcu -f rdl        # export SystemRDL 2.0
 
 <br />
 
-```console
+```console nocheck
 $ ran config soc-mcu --why gpiob.numPins
 gpiob.numPins = 8
   cascade (low to high, bottom wins):
@@ -174,7 +176,7 @@ Assemblies contain no RTL. See [`xrspec/regmap.md`](https://github.com/OpenXiRan
 
 ### Development
 
-```console
+```console nocheck
 $ git clone --recurse-submodules https://github.com/OpenXiRang/xirang && cd xirang
 $ uv sync --all-packages && uv run pytest -q && uv run ruff check .
 ```

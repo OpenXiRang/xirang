@@ -12,6 +12,7 @@ dev = [
     "ruff>=0.14",
     "pytest>=8",
     "systemrdl-compiler>=1.32.2",
+    "playwright>=1.50",
 ]
 
 [tool.uv]
