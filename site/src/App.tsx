@@ -40,7 +40,7 @@ export default function App() {
         <a className="brand" href="https://openxirang.github.io/xirang/">
           <Logo />
           <span className="brand-name">{t.hero.title}</span>
-          <span className="brand-latin">{t.hero.zh}</span>
+          <span className="brand-latin">- {t.hero.zh}</span>
         </a>
         <span className="brand-tag">{t.hero.tag}</span>
         <div className="celestial" role="group" aria-label="appearance">

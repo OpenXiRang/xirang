@@ -14,7 +14,7 @@ export const dict = {
     hero: {
       title: 'XiRang',
       zh: '息壤',
-      tag: 'Pick · Wire · Chip',
+      tag: 'Open hardware assembly tool',
       lead: 'Self-growing earth for open-source chips: declare an IP in YAML, let diplomacy settle every width and address, walk out with frozen contracts and honest area numbers.',
       repo: 'GitHub repository',
       guide: 'Walk the path',
@@ -38,7 +38,7 @@ export const dict = {
       enter: 'Enter the anvil',
     },
     sister: {
-      title: 'Sister Grove',
+      title: 'Related Projects',
       lead: 'Where XiRang ends, ShouMu begins: one register map grows sixteen language backends, OS drivers and formal proofs.',
       enter: 'Visit ShouMu',
     },
@@ -98,7 +98,7 @@ export const dict = {
     },
     foot: {
       org: 'OpenXiRang',
-      sister: 'ShouMu · 寿木',
+      sister: 'ShouMu - 寿木',
       spec: 'xrspec v2.0',
       license: 'MIT · Apache-2.0 · MulanPSL-2.0',
     },
@@ -115,9 +115,9 @@ export const dict = {
       budget: '器 — 四目标案台',
     },
     hero: {
-      title: 'XiRang',
-      zh: '息壤',
-      tag: '取 · 连 · 芯',
+      title: '息壤',
+      zh: 'XiRang',
+      tag: '开源硬件装配工具',
       lead: '开源芯片的自生之土：YAML 声明一枚 IP，由协商求解定死每一处位宽与地址，出走时带着冻结的契约与诚实的面积数字。',
       repo: 'GitHub 仓库',
       guide: '沿径而行',
@@ -141,7 +141,7 @@ export const dict = {
       enter: '进器坊',
     },
     sister: {
-      title: '姊妹林',
+      title: '相关项目',
       lead: '息壤尽处寿木生：一份寄存器映射，长出十六种语言后端、操作系统驱动与形式化证明。',
       enter: '访寿木',
     },
@@ -201,7 +201,7 @@ export const dict = {
     },
     foot: {
       org: '开放息壤',
-      sister: 'ShouMu · 寿木',
+      sister: 'ShouMu - 寿木',
       spec: 'xrspec v2.0',
       license: 'MIT · Apache-2.0 · MulanPSL-2.0',
     },
