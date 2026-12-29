@@ -112,8 +112,7 @@ def test_with_tests_co_emission_all_16_backends(tmp_path: pathlib.Path) -> None:
 
 
 def test_zig_packed_u32_clamps_64bit_fields() -> None:
-    from xirang_out.shoumu.ir import DeviceModel, FieldModel, RegModel, SocModel
-    from xirang_out.shoumu.registry import get_backend
+    from xirang_out.shoumu import DeviceModel, FieldModel, RegModel, SocModel, get_backend
 
     soc = SocModel(
         name="demo",
