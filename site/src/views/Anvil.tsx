@@ -1,3 +1,4 @@
+import Ridges from './Ridges';
 import type { Dict } from '../i18n';
 import budget from '../data/budget.generated';
 
@@ -10,9 +11,10 @@ export default function Anvil({ t }: { t: Dict }) {
       </section>
 
       <section className="sec">
+        <Ridges t={t} />
         <div className="stele">
           <h3>PriceABI · B8</h3>
-          <div className="scroll-table" style={{ maxHeight: 'none' }}>
+          <div className="scroll-table" tabIndex={0} style={{ maxHeight: 'none' }}>
             <table>
               <thead>
                 <tr>

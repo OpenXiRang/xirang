@@ -5,13 +5,13 @@ import { useRef } from 'react';
 import Scene from '../art/Scene';
 import type { Dict, Lang } from '../i18n';
 import solve from '../data/solve.generated';
-import budget from '../data/budget.generated';
+import Code from './Code';
+import Ridges from './Ridges';
 
 type View = 'home' | 'guide' | 'reference' | 'topology' | 'budget';
 
 export default function Home({ t, lang, onGo }: { t: Dict; lang: Lang; onGo: (v: View) => void }) {
   const inst = solve.instances[0];
-  const maxMHz = Math.max(...budget.map((row) => row.fmax_mhz));
   const example = useRef<HTMLDivElement>(null);
   return (
     <>
@@ -55,6 +55,10 @@ export default function Home({ t, lang, onGo }: { t: Dict; lang: Lang; onGo: (v:
                 </div>
               ))}
             </dl>
+            <details>
+              <summary>{t.solve.json}</summary>
+              <Code t={t} text={JSON.stringify(solve, null, 2)} />
+            </details>
           </div>
         </section>
         <section className="spread">
@@ -63,31 +67,7 @@ export default function Home({ t, lang, onGo }: { t: Dict; lang: Lang; onGo: (v:
             <p>{t.budgetTeaser.lead}</p>
             <button className="brush-link" onClick={() => onGo('budget')}>{t.budgetTeaser.enter}</button>
           </div>
-          <div className="peaks">
-            {budget.map((row) => (
-              <figure key={row.target}>
-                <svg viewBox="0 0 130 122" aria-hidden="true">
-                  <use href="#ridge" transform={`translate(0 120) scale(1 ${row.fmax_mhz / maxMHz})`} />
-                </svg>
-                <figcaption>
-                  <strong>{row.fmax_mhz} MHz</strong>
-                  {row.target}<br />{row.area} {row.unit}
-                </figcaption>
-              </figure>
-            ))}
-            <svg width="0" height="0" aria-hidden="true">
-              <defs>
-                <linearGradient id="jade" x1="0" x2="0" y1="0" y2="1">
-                  <stop stopColor="var(--celadon)" />
-                  <stop offset="1" stopColor="var(--paper)" />
-                </linearGradient>
-                <g id="ridge">
-                  <path d="M0 0Q26-12 38-61T58-112C73-112 75-41 100-39L130 0Z" fill="url(#jade)" />
-                  <path d="M9-3C39-19 54-102 58-112M74-47Q88-81 93-75T128-3" fill="none" stroke="var(--ochre)" />
-                </g>
-              </defs>
-            </svg>
-          </div>
+          <Ridges t={t} />
         </section>
         <section className="related">
           <h2>{t.sister.title}</h2>

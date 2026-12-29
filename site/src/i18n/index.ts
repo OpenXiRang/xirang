@@ -21,9 +21,11 @@ export const dict = {
       knob: 'knob',
       value: 'value',
       checks: 'checks',
+      json: 'View JSON',
     },
     budgetTeaser: {
       title: 'Target budgets',
+      frequency: 'Clock frequency', power: 'Power',
       lead: 'Compare maximum clock frequency and area across ASIC and FPGA targets.',
       enter: 'Compare budgets',
     },
@@ -64,6 +66,7 @@ export const dict = {
     },
     vista: {
       title: 'Architecture',
+      catalog: 'Browse packages in',
       lead: 'Explore the layers and contracts that connect IP blocks to a complete SoC.',
       layers: [
         { id: 'L0a', note: 'Specification, scaffolds and directory law' },
@@ -115,9 +118,11 @@ export const dict = {
       knob: '旋钮',
       value: '取值',
       checks: '检查',
+      json: '查看 JSON',
     },
     budgetTeaser: {
       title: '目标预算',
+      frequency: '时钟频率', power: '功耗',
       lead: '比较各 ASIC 与 FPGA 目标的最高时钟频率和面积。',
       enter: '对比预算',
     },
@@ -158,6 +163,7 @@ export const dict = {
     },
     vista: {
       title: '系统架构',
+      catalog: '查看此层项目',
       lead: '查看从 IP 模块到完整 SoC 的分层与契约。',
       layers: [
         { id: 'L0a', note: '规范、脚手架与目录律' },
@@ -167,7 +173,7 @@ export const dict = {
         { id: 'L3a', note: '协议总线' },
         { id: 'L3b', note: '片上织物与桥接' },
         { id: 'L4', note: '外设 IP 域与处理器核' },
-        { id: 'L5', note: '中立腰子系统' },
+        { id: 'L5', note: '中立子系统' },
         { id: 'L6', note: '完整参考 SoC' },
       ],
       waist: '窄腰五约',

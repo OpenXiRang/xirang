@@ -1,3 +1,5 @@
+import { BrushArrow } from '../art/Brush';
+import { projects } from '../projects';
 import type { Dict } from '../i18n';
 import meta from '../data/meta.generated';
 
@@ -13,8 +15,12 @@ export default function Vista({ t }: { t: Dict }) {
         <ul className="layer-map">
           {t.vista.layers.map((l) => (
             <li key={l.id}>
-              <span className="lid">{l.id}</span>
-              <span className="note">{l.note}</span>
+              <a href={projects.world + '?layer=' + encodeURIComponent(l.id)}
+                title={t.vista.catalog + ' ' + l.id}>
+                <span className="lid">{l.id}</span>
+                <span className="note">{l.note}</span>
+                <BrushArrow />
+              </a>
             </li>
           ))}
         </ul>
