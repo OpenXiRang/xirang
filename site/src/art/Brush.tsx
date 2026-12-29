@@ -5,8 +5,8 @@ export function BrushArrow({ direction = 'right' }: { direction?: 'right' | 'dow
     <svg className={'brush-arrow ' + direction} viewBox={down ? '0 0 24 64' : '0 0 64 24'}
       fill="currentColor" aria-hidden="true">
       <g transform={turn}>
-        <path d="M1 17C17 8 31 16 52 10C32 20 19 12 5 18L9 16ZM9 19Q18 16 30 17Q17 15 9 19Z" />
-        <path d="M45 3Q54 9 63 9Q55 13 49 20Q50 15 56 11Q48 9 45 3Z" />
+        <path d="M1 12C9 10.4 18 10.7 30 11L60 11.35V12.65L30 13C18 13.3 9 13.6 1 12Z" />
+        <path d="M49 1.5Q54 8.5 63 12Q54 15.5 49 22.5Q50 17.5 58.5 12Q50 6.5 49 1.5Z" />
       </g>
     </svg>
   );
