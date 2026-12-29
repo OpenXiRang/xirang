@@ -92,6 +92,7 @@ export const dict = {
       spec: 'xrspec v2.0',
       license: 'MIT · Apache-2.0 · MulanPSL-2.0',
     },
+    code: { copy: 'Copy code', copied: 'Copied', manual: 'Text selected. Copy manually.' },
     theme: { light: 'Light mode', dark: 'Dark mode' },
   },
   zh: {
@@ -185,6 +186,7 @@ export const dict = {
       spec: 'xrspec v2.0',
       license: 'MIT · Apache-2.0 · MulanPSL-2.0',
     },
+    code: { copy: '复制代码', copied: '已复制', manual: '已选中，请手动复制' },
     theme: { light: '日间模式', dark: '暗夜模式' },
   },
 };

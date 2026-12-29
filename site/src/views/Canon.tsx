@@ -11,51 +11,62 @@ export default function Canon({ t }: { t: Dict }) {
   const cliRows = useMemo(
     () =>
       key
-        ? cli.filter((c) => c.name.includes(key) || c.help.toLowerCase().includes(key))
+        ? cli.filter((c) => [c.name, c.help, ...c.args.map(a => a.flags)]
+            .some(v => v.toLowerCase().includes(key)))
         : cli,
     [key],
   );
   const apiRows = useMemo(
     () =>
-      (key
-        ? api.filter(
-            (a) =>
-              a.name.toLowerCase().includes(key) ||
-              a.module.toLowerCase().includes(key) ||
-              a.pkg.includes(key),
-          )
-        : api
-      ).slice(0, 260),
+      key
+        ? api.filter((a) => [a.name, a.module, a.pkg].some((v) => v.toLowerCase().includes(key)))
+        : api,
     [key],
   );
   const diagRows = useMemo(
     () =>
       key
-        ? diags.filter((d) => d.code.toLowerCase().includes(key) || d.what.includes(q.trim()))
+        ? diags.filter((d) => d.code.toLowerCase().includes(key) || d.what.toLowerCase().includes(key))
         : diags,
-    [key, q],
+    [key],
   );
+
+  const sections = [
+    ['cli', t.canon.cli, cliRows.length],
+    ['api', t.canon.api, apiRows.length],
+    ['diag', t.canon.diag, diagRows.length],
+  ] as const;
 
   return (
     <div>
       <section className="hero">
         <h1>{t.canon.title}</h1>
         <p className="lead">{t.canon.lead}</p>
-        <input
-          className="brush-input"
-          value={q}
-          placeholder={t.canon.search}
-          onChange={(e) => setQ(e.target.value)}
-          aria-label={t.canon.search}
-        />
+        <label className="search">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+            <circle cx="10" cy="10" r="7.2" /><path d="m15 15 6 6" />
+          </svg>
+          <input type="search" className="brush-input" value={q}
+            placeholder={t.canon.search} aria-label={t.canon.search}
+            onChange={(e) => setQ(e.target.value)} />
+        </label>
+        <div className="sections" aria-live="polite">
+          {sections.map(([id, name, count]) => (
+            <button key={id} disabled={!count}
+              onClick={() => document.getElementById(id)?.scrollIntoView()}>
+              {name} <span>{count}</span>
+            </button>
+          ))}
+        </div>
+        {!sections.some(([, , count]) => count) && <p role="status">{t.canon.none}</p>}
       </section>
 
-      <section className="canon-block">
+      <section id="cli" className="canon-block" hidden={!cliRows.length}>
         <h3>
           {t.canon.cli}
           <span className="canon-meta">{t.canon.rows(cliRows.length)}</span>
         </h3>
-        <div className="scroll-table">
+        <div className="scroll-table" tabIndex={0} key={key}>
           <table>
             <thead>
               <tr>
@@ -70,7 +81,7 @@ export default function Canon({ t }: { t: Dict }) {
                   <td className="cmd-name">ran {c.name}</td>
                   <td>{c.help}</td>
                   <td>
-                    {c.args.slice(0, 4).map((a) => (
+                    {c.args.map((a) => (
                       <div className="arg-flags" key={a.flags}>
                         {a.flags}
                       </div>
@@ -83,12 +94,12 @@ export default function Canon({ t }: { t: Dict }) {
         </div>
       </section>
 
-      <section className="canon-block">
+      <section id="api" className="canon-block" hidden={!apiRows.length}>
         <h3>
           {t.canon.api}
           <span className="canon-meta">{t.canon.rows(apiRows.length)}</span>
         </h3>
-        <div className="scroll-table">
+        <div className="scroll-table" tabIndex={0} key={key}>
           <table>
             <thead>
               <tr>
@@ -110,12 +121,12 @@ export default function Canon({ t }: { t: Dict }) {
         </div>
       </section>
 
-      <section className="canon-block">
+      <section id="diag" className="canon-block" hidden={!diagRows.length}>
         <h3>
           {t.canon.diag}
           <span className="canon-meta">{t.canon.rows(diagRows.length)}</span>
         </h3>
-        <div className="scroll-table">
+        <div className="scroll-table" tabIndex={0} key={key}>
           <table>
             <thead>
               <tr>
