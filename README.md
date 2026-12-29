@@ -12,7 +12,7 @@
 
 </div>
 
-Homepage (https://openxirang.github.io/xirang/) · Guide · API · PyPI · ShouMu (https://openxirang.github.io/shoumu/)
+[Homepage](https://openxirang.github.io/xirang/) · [PyPI](https://pypi.org/project/xirang/) · [ShouMu](https://openxirang.github.io/shoumu/) · [OpenXiRang](https://openxirang.github.io/)
 
 <hr>
 
