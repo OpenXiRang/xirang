@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Sky } from './art/Brush';
 import Scene from './art/Scene';
 import { projects } from './projects';
 import { dict } from './i18n';
@@ -13,6 +14,7 @@ import './styles/scroll.css';
 import './styles/scene.css';
 import './styles/app.css';
 import './styles/content.css';
+import './styles/motion.css';
 
 const VIEWS = ['home', 'guide', 'reference', 'topology', 'budget'] as const;
 type ViewId = (typeof VIEWS)[number];
@@ -69,22 +71,12 @@ export default function App() {
             </svg>
           </a>
           <span className="hairline" />
-          <button className="seal-btn" aria-label="language" onClick={() => setLang(lang === 'en' ? 'zh' : 'en')}>
+          <button className="seal-btn" aria-label="language" title={lang === 'en' ? '中文' : 'English'} onClick={() => setLang(lang === 'en' ? 'zh' : 'en')}>
             {lang === 'en' ? '中' : 'EN'}
           </button>
           <button className="seal-btn" aria-label="theme" aria-pressed={theme.mode === 'dark'}
             title={theme.mode === 'dark' ? t.theme.light : t.theme.dark} onClick={theme.toggle}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"
-              strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              {theme.mode === 'light' ? (
-                <path d="M21 14A9.3 9.3 0 0 1 10 3a9.28 9.28 0 1 0 11 11Z" />
-              ) : (
-                <>
-                  <circle cx="12" cy="12" r="4.6" />
-                  <path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l1.6 1.6M18.4 18.4 20 20M20 4l-1.6 1.6M5.6 18.4 4 20" />
-                </>
-              )}
-            </svg>
+            <Sky key={theme.mode} night={theme.mode === 'dark'} />
           </button>
         </div>
       </header>

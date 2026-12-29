@@ -10,14 +10,26 @@
   position: absolute;
   inset: auto 0 0;
   height: min(100%, 56vw);
-  background: url('../art/sun.webp') 42% bottom / cover no-repeat;
+  /* Load the matching pair so a change of light never exposes bare paper. */
+  --sun: url('../art/sun.webp');
+  --moon: url('../art/moon.webp');
+  background-position: 42% bottom;
+  isolation: isolate;
   mask-image: linear-gradient(transparent, black 9%);
-  filter: url('#silk') saturate(.82);
 }
-[data-theme='dark'] .painting {
-  background-image: url('../art/moon.webp');
-  filter: saturate(.8);
+.wash {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-position: inherit;
+  background-size: cover;
+  background-repeat: no-repeat;
 }
+.sun { background-image: var(--sun); filter: url('#silk') saturate(.82); }
+.moon { background-image: var(--moon); filter: saturate(.8); opacity: var(--moon-opacity); }
+
+.cover .painting { pointer-events: auto; }
+.painting > * { pointer-events: none; }
 
 .inside .stage { isolation: isolate; }
 .inside .scene {
@@ -28,18 +40,15 @@
   mask-composite: intersect;
 }
 
-.drift {
+.cover .drift {
   position: absolute;
   left: 52%;
   top: 55%;
   width: 37%;
   height: 12%;
-  background: radial-gradient(ellipse, #fffff58c, transparent 68%);
+  background: radial-gradient(ellipse, var(--mist), transparent 68%);
   opacity: 0;
   animation: mist 19s ease-in-out infinite alternate;
-}
-[data-theme='dark'] .drift {
-  background: radial-gradient(ellipse, #9ac9de35, transparent 68%);
 }
 
 @keyframes mist {
@@ -82,5 +91,49 @@
       animation-range: 0 88svh;
     }
     @keyframes dissolve { from { opacity: 1; } to { opacity: .15; } }
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .glint {
+    position: absolute;
+    top: 88%;
+    left: 31%;
+    width: 16%;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, #fff9da, transparent);
+    animation: glimmer 6s ease-in-out infinite alternate;
+  }
+  .glint::before, .glint::after {
+    content: '';
+    position: absolute;
+    left: 17%;
+    width: 75%;
+    height: 100%;
+    background: inherit;
+    top: 5px;
+    animation: glimmer 3s ease-in-out infinite alternate-reverse;
+  }
+  .glint::after { top: 13px; left: 3%; animation-duration: 4.5s; }
+  @keyframes glimmer {
+    from { transform: translateX(-58%) scaleX(.25); opacity: .17; }
+    to { transform: translateX(-41%) scaleX(1.12); opacity: .92; }
+  }
+  .ripple { position: absolute; color: var(--ochre); }
+  .ripple::before, .ripple::after {
+    content: '';
+    position: absolute;
+    width: clamp(94px, 14vw, 260px);
+    aspect-ratio: 7;
+    border: 1px solid;
+    border-inline-color: transparent;
+    border-radius: 50%;
+    animation: wake 2s ease-out both;
+  }
+  .ripple::after { animation-delay: .27s; animation-duration: 1.57s; color: var(--celadon); }
+  @keyframes wake {
+    0% { transform: translate(-50%, -50%) scale(.06); opacity: 0; }
+    18% { opacity: .98; }
+    100% { transform: translate(-50%, -50%) scale(1); opacity: 0; }
   }
 }

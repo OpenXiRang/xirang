@@ -1,0 +1,29 @@
+export function BrushArrow() {
+  return (
+    <svg className="brush-arrow" viewBox="0 0 64 24" fill="currentColor" aria-hidden="true">
+      <path d="M1 17C17 8 31 16 52 10C32 20 19 12 5 18L9 16ZM9 19Q18 16 30 17Q17 15 9 19Z" />
+      <path d="M45 3Q54 9 63 9Q55 13 49 20Q50 15 56 11Q48 9 45 3Z" />
+    </svg>
+  );
+}
+
+export function Sky({ night }: { night: boolean }) {
+  return (
+    <svg className="sky" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">
+      {night ? (
+        <>
+          <path d="M16 8C27 7 27 24 16 24C6 25 5 10 15 9C7 12 9 23 16 22C24 22 24 10 16 8Z" />
+          <path d="M16 0Q18 4 16 6Q14 5 16 0ZM16 26Q18 28 16 32Q14 29 16 26Z
+            M0 16Q5 14 6 16Q4 18 0 16ZM26 16Q28 14 32 16Q29 18 26 16Z
+            M5 5Q10 7 9 9Q7 10 5 5ZM23 23Q26 23 27 27Q23 26 23 23Z
+            M5 27Q6 23 9 23Q9 26 5 27ZM23 9Q22 7 27 5Q25 10 23 9Z" />
+        </>
+      ) : (
+        <>
+          <path fillRule="evenodd" d="M15 2C-3 8 2 32 20 29C25 28 30 22 30 17C17 25 8 12 15 2ZM11 6C8 16 18 25 27 20C18 36-2 18 11 6Z" />
+          <path d="M23 3Q23 8 28 8Q23 9 23 14Q22 9 18 8Q22 8 23 3Z" />
+        </>
+      )}
+    </svg>
+  );
+}

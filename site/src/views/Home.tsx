@@ -1,3 +1,5 @@
+import { Branch } from '../art/Vignette';
+import { BrushArrow } from '../art/Brush';
 import { projects } from '../projects';
 import { useRef } from 'react';
 import Scene from '../art/Scene';
@@ -19,7 +21,7 @@ export default function Home({ t, lang, onGo }: { t: Dict; lang: Lang; onGo: (v:
           <h1>{t.hero.title}<span className="stamp" aria-hidden="true">{lang === 'en' ? '息壤' : '息'}</span></h1>
           <p className="subtitle">{t.hero.tag}</p>
           <div className="entries">
-            <button onClick={() => onGo('guide')}>{t.hero.guide}<i className="arrow" /></button>
+            <button onClick={() => onGo('guide')}>{t.hero.guide}<BrushArrow /></button>
             <button onClick={() => {
               example.current?.focus({ preventScroll: true });
               example.current?.scrollIntoView();
@@ -90,7 +92,10 @@ export default function Home({ t, lang, onGo }: { t: Dict; lang: Lang; onGo: (v:
         <section className="related">
           <h2>{t.sister.title}</h2>
           <p>{t.sister.lead}</p>
-          <a className="brush-link" href={projects.shoumu}>{t.sister.enter}</a>
+          <a href={projects.shoumu}>
+            <span className="brush-link">{t.sister.enter}</span>
+            <Branch />
+          </a>
         </section>
       </div>
     </>

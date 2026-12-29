@@ -37,9 +37,13 @@
   --dur-fast: 220ms;
   --gutter: clamp(20px, 5vw, 108px);
   --head: clamp(80px, 12svh, 114px);
+  --moon-opacity: 0;
+  --mist: #fffff58c;
 }
 
-[data-theme='dark'] {
+:root[data-theme='dark']:not([data-from]), :root[data-from='dark'] {
+  --moon-opacity: 1;
+  --mist: #9ac9de35;
   color-scheme: dark;
   --paper: #060f1c;
   --ink: #f4ecd7;

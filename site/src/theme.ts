@@ -27,16 +27,18 @@ export function useTheme() {
   );
   return {
     mode,
-    set(next: ThemeMode) {
-      cached = next;
-      document.documentElement.dataset.theme = next;
-      emit();
-    },
     toggle() {
-      const next = cached === 'dark' ? 'light' : 'dark';
-      cached = next;
-      document.documentElement.dataset.theme = next;
+      const { dataset } = document.documentElement;
+      const previous = mode;
+      cached = previous === 'dark' ? 'light' : 'dark';
+      dataset.theme = cached;
       emit();
+
+      // Publish the choice immediately. Hold the old palette only until the
+      // browser has captured the entire page, including the sticky header.
+      if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      dataset.from = previous;
+      document.startViewTransition(() => { delete dataset.from; });
     },
   };
 }

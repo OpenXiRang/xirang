@@ -10,6 +10,7 @@ html {
   background: var(--paper);
   color: var(--ink);
   font: 400 100%/1.75 var(--font-serif);
+  font-kerning: normal;
   -webkit-text-size-adjust: 100%;
   scroll-behavior: smooth;
   scroll-padding-top: var(--head);
@@ -46,10 +47,13 @@ h1, h2, h3, h4, strong { font-weight: 500; line-height: 1.24; }
 h1, h2, h3 { font-family: var(--display); }
 h2 { font-size: clamp(2rem, 3.4vw, 3.3rem); }
 h3 { font-size: 1.5rem; }
-:lang(zh) h2 { font-size: clamp(1.55rem, 2.8vw, 2.5rem); letter-spacing: .09em; }
+:lang(zh) h2 {
+  font: 400 clamp(1.8rem, 3.12vw, 2.95rem)/1.24 var(--brush);
+  letter-spacing: .07em;
+}
 :lang(zh) h3 { font-size: 1.2rem; letter-spacing: .065em; }
 p { color: var(--ink-soft); text-wrap: pretty; }
-p:lang(zh) { line-height: 2; letter-spacing: .055em; }
+p:lang(zh) { line-height: 2; letter-spacing: .04em; }
 pre, code, input, textarea, td, dd {
   -webkit-user-select: text;
   user-select: text;
@@ -58,7 +62,7 @@ pre, code, input, textarea, td, dd {
 pre, code { font-family: var(--font-mono); }
 pre {
   overflow: auto;
-  font-size: .87rem;
+  font-size: .9rem;
   line-height: 1.7;
   padding: 1.25em 1.5em;
   border-inline-start: 2px solid var(--ochre);
