@@ -81,9 +81,8 @@
 .inscription h1 {
   position: relative;
   display: inline-block;
-  font-size: clamp(4.35rem, 7.65vw, 10rem);
-  line-height: 1.18;
-  letter-spacing: -.012em;
+  font: 500 clamp(4rem, 7.52vw, 9.8rem)/1.16 'Bodoni Moda', Georgia, serif;
+  letter-spacing: .004em;
   white-space: nowrap;
   margin-inline: .12em;
 }
@@ -91,7 +90,7 @@
 .inscription h1:lang(zh) .stamp { top: 62%; left: 100%; }
 .stamp {
   position: absolute;
-  top: 18%;
+  top: 14%;
   left: calc(100% + .65em);
   writing-mode: vertical-rl;
   font: 400 clamp(15px, 1.35vw, 24px)/1 var(--brush);
@@ -189,7 +188,7 @@
   .tag { min-width: 40px; }
   .tag svg { bottom: 0; }
   .inscription { left: 50%; top: calc(75px + 25%); }
-  .inscription h1 { font-size: min(15vw, 6.25rem); }
+  .inscription h1 { font-size: min(14.1vw, 6.25rem); }
   .stamp { font-size: clamp(13px, 3.1vw, 16px); }
   .entries { margin-top: 22px; }
   .subtitle { margin-top: 16px; font-size: clamp(.87rem, 3.6vw, 1.1rem); }
@@ -243,7 +242,7 @@
   .subtitle { margin-top: 2svh; gap: .6em; font-size: clamp(.8rem, 1.7vw, 1rem); }
   .subtitle::before, .subtitle::after { width: 2.4vw; }
   .inscription { top: 46%; left: 25.5%; }
-  .inscription h1 { font-size: min(8.1vw, 17svh); }
+  .inscription h1 { font-size: min(8.1vw, 16svh); }
   .inscription h1:lang(zh) { font-size: min(11vw, 21svh); }
   .entries > *, .entries > :lang(en) { font-size: clamp(.85rem, 1.88vw, 1.04rem); gap: .48em; }
   .entries > :lang(zh) { letter-spacing: .055em; }

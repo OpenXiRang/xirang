@@ -1,4 +1,11 @@
 @font-face {
+  font-family: 'Bodoni Moda';
+  font-weight: 500;
+  src: url('/fonts/bodoni-moda.woff2') format('woff2');
+  font-display: swap;
+}
+
+@font-face {
   font-family: Merienda;
   src: url('/fonts/merienda.woff2') format('woff2');
   font-display: swap;
