@@ -12,7 +12,7 @@
     animation: none;
   }
   ::view-transition-new(root) {
-    mask-image: radial-gradient(circle at calc(100% - var(--gutter) - 20px) 42px,
+    mask-image: radial-gradient(circle at var(--light-origin, top right),
       black calc(var(--reach) - 18vmax), transparent var(--reach));
     animation: daylight .86s cubic-bezier(.44,.08,.33,1) both;
   }
