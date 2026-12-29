@@ -14,26 +14,23 @@ export default function Anvil({ t }: { t: Dict }) {
         <Ridges t={t} />
         <div className="stele">
           <h3>PriceABI · B8</h3>
-          <div className="scroll-table" tabIndex={0} style={{ maxHeight: 'none' }}>
+          <div className="scroll-table estimates">
             <table>
               <thead>
                 <tr>
                   {t.anvil.cols.map((c) => (
-                    <th key={c}>{c}</th>
+                    <th key={c} scope="col">{c}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
                 {budget.map((r) => (
                   <tr key={r.target}>
-                    <td className="cmd-name">{r.target}</td>
-                    <td>{r.unit}</td>
-                    <td>{r.area}</td>
-                    <td>{r.power_mw}</td>
-                    <td>{r.fmax_mhz}</td>
-                    <td>
-                      {r.pads_used}/{r.pads_max}
-                    </td>
+                    {[r.target, r.unit, r.area, r.power_mw, r.fmax_mhz, r.pads_used + '/' + r.pads_max].map((value, i) => (
+                      <td key={t.anvil.cols[i]} data-label={t.anvil.cols[i]} className={i === 0 ? 'cmd-name' : undefined}>
+                        {value}
+                      </td>
+                    ))}
                   </tr>
                 ))}
               </tbody>

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Sky } from './art/Brush';
 import Scene from './art/Scene';
 import { projects } from './projects';
@@ -37,7 +37,16 @@ export default function App() {
   const t = dict[lang];
   const front = view === 'home';
 
+  const content = useRef<HTMLElement>(null);
+  const followEntry = useRef(false);
+
+  useLayoutEffect(() => {
+    if (followEntry.current) content.current?.focus({ preventScroll: true });
+    followEntry.current = false;
+  }, [view]);
+
   function navigate(next: ViewId) {
+    followEntry.current = !!content.current?.contains(document.activeElement);
     setView(next);
     window.scrollTo({ top: 0, behavior: 'instant' });
   }
@@ -83,7 +92,7 @@ export default function App() {
 
       <main className="stage">
         {!front && <Scene />}
-        <section className="view" key={view}>
+        <section className="view" key={view} ref={content} tabIndex={-1} aria-label={t.nav[view]}>
           {view === 'home' && <Home t={t} lang={lang} onGo={navigate} />}
           {view === 'guide' && <Guide t={t} />}
           {view === 'reference' && <Canon t={t} />}

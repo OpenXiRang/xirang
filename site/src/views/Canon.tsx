@@ -4,6 +4,12 @@ import cli from '../data/cli.generated';
 import api from '../data/api.generated';
 import diags from '../data/diag.generated';
 
+function showSection(id: string) {
+  const section = document.getElementById(id);
+  section?.querySelector<HTMLElement>('.scroll-table')?.focus({ preventScroll: true });
+  section?.scrollIntoView();
+}
+
 export default function Canon({ t }: { t: Dict }) {
   const [q, setQ] = useState('');
   const key = q.trim().toLowerCase();
@@ -53,7 +59,7 @@ export default function Canon({ t }: { t: Dict }) {
         <div className="sections" aria-live="polite">
           {sections.map(([id, name, count]) => (
             <button key={id} disabled={!count}
-              onClick={() => document.getElementById(id)?.scrollIntoView()}>
+              onClick={() => showSection(id)}>
               {name} <span>{count}</span>
             </button>
           ))}
@@ -62,11 +68,11 @@ export default function Canon({ t }: { t: Dict }) {
       </section>
 
       <section id="cli" className="canon-block" hidden={!cliRows.length}>
-        <h3>
+        <h3 id="cli-title">
           {t.canon.cli}
           <span className="canon-meta">{t.canon.rows(cliRows.length)}</span>
         </h3>
-        <div className="scroll-table" tabIndex={0} key={key}>
+        <div className="scroll-table" role="region" aria-labelledby="cli-title" tabIndex={0} key={key}>
           <table>
             <thead>
               <tr>
@@ -95,11 +101,11 @@ export default function Canon({ t }: { t: Dict }) {
       </section>
 
       <section id="api" className="canon-block" hidden={!apiRows.length}>
-        <h3>
+        <h3 id="api-title">
           {t.canon.api}
           <span className="canon-meta">{t.canon.rows(apiRows.length)}</span>
         </h3>
-        <div className="scroll-table" tabIndex={0} key={key}>
+        <div className="scroll-table" role="region" aria-labelledby="api-title" tabIndex={0} key={key}>
           <table>
             <thead>
               <tr>
@@ -122,11 +128,11 @@ export default function Canon({ t }: { t: Dict }) {
       </section>
 
       <section id="diag" className="canon-block" hidden={!diagRows.length}>
-        <h3>
+        <h3 id="diag-title">
           {t.canon.diag}
           <span className="canon-meta">{t.canon.rows(diagRows.length)}</span>
         </h3>
-        <div className="scroll-table" tabIndex={0} key={key}>
+        <div className="scroll-table" role="region" aria-labelledby="diag-title" tabIndex={0} key={key}>
           <table>
             <thead>
               <tr>
