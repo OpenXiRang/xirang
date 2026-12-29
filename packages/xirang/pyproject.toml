@@ -34,6 +34,7 @@ dependencies = [
 yosys = ["yowasp-yosys"]
 fpga = ["yowasp-nextpnr-ice40"]
 sv = ["pyslang"]
+shoumu = ["shoumu>=0.6.0,<0.7"]
 
 [project.urls]
 Homepage = "https://openxirang.github.io/xirang/"

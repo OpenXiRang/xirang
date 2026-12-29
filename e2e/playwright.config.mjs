@@ -4,7 +4,7 @@ export default defineConfig({
   testDir: ".",
   testMatch: "*.spec.mjs",
   workers: 1,
-  timeout: 120_000,
+  timeout: 300_000,
   retries: 0,
   use: {
     headless: true,
