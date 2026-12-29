@@ -57,7 +57,7 @@ export default function Home({ t, lang, onGo }: { t: Dict; lang: Lang; onGo: (v:
             </dl>
             <details>
               <summary><BrushArrow />{t.solve.json}</summary>
-              <Code t={t} text={JSON.stringify(solve, null, 2)} />
+              <Code t={t} language="json" text={JSON.stringify(solve, null, 2)} />
             </details>
           </div>
         </section>

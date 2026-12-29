@@ -46,6 +46,9 @@
   --ochre: #977338;
   --seal: #ac3d2a;
   --stone: #d5d9cc;
+  --code-key: #27558a;
+  --code-string: #1b614b;
+  --code-value: #7c4e12;
   --rule: color-mix(in srgb, var(--ink) 19%, transparent);
   --sel-bg: color-mix(in srgb, var(--ochre) 23%, transparent);
   --font-serif: Alegreya, Georgia, 'Noto Serif SC', 'Songti SC', SimSun, serif;
@@ -73,4 +76,7 @@
   --ochre: #dfb771;
   --seal: #ff967d;
   --stone: #254041;
+  --code-key: #9ccbeb;
+  --code-string: #91d9b2;
+  --code-value: #efc17a;
 }

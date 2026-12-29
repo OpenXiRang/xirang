@@ -59,7 +59,7 @@ export default function Guide({ t }: { t: Dict }) {
           {t.guide.stations.map((s, i) => (
             <article className="station" key={s.cmd} tabIndex={-1}>
               <h3><span className="idx">{String(i + 1).padStart(2, '0')}</span>{s.name}</h3>
-              <Code t={t} text={s.cmd} />
+              <Code t={t} language="shell" text={s.cmd} />
               <p>{s.note}</p>
             </article>
           ))}
