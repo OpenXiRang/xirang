@@ -1,8 +1,20 @@
 @font-face {
-  font-family: Cormorant;
-  src: url('/fonts/cormorant-garamond.woff2') format('woff2');
+  font-family: Merienda;
+  src: url('/fonts/merienda.woff2') format('woff2');
   font-display: swap;
-  font-weight: 500;
+}
+
+@font-face {
+  font-family: Alegreya;
+  src: url('/fonts/alegreya.woff2') format('woff2');
+  font-display: swap;
+  font-weight: 400 900;
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('/fonts/jetbrains-mono.woff2') format('woff2');
+  font-display: swap;
 }
 
 @font-face {
@@ -29,10 +41,11 @@
   --stone: #d5d9cc;
   --rule: color-mix(in srgb, var(--ink) 19%, transparent);
   --sel-bg: color-mix(in srgb, var(--ochre) 23%, transparent);
-  --font-serif: Georgia, 'Times New Roman', 'Noto Serif SC', 'Songti SC', SimSun, serif;
-  --display: Cormorant, 'Noto Serif SC', Georgia, serif;
+  --font-serif: Alegreya, Georgia, 'Noto Serif SC', 'Songti SC', SimSun, serif;
+  --display: var(--font-serif);
+  --pen: Merienda, var(--font-serif);
   --brush: 'Ma Shan Zheng', KaiTi, var(--font-serif);
-  --font-mono: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace;
   --ease-ink: cubic-bezier(0.22, 0.63, 0.26, 1);
   --dur-fast: 220ms;
   --gutter: clamp(20px, 5vw, 108px);

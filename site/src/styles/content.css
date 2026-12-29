@@ -60,12 +60,14 @@
 .brush-link:hover::after { transform: scaleX(.65); }
 .inside .view { padding-top: clamp(42px, 7svh, 108px); }
 .hero { margin-bottom: clamp(44px, 7vw, 86px); }
-.hero h1 { font-size: clamp(2.55rem, min(12vw, 6.5vw + 1rem), 6.3rem); letter-spacing: -.025em; }
+.hero h1 { font-size: clamp(2rem, 5vw + 1rem, 5.5rem); letter-spacing: -.012em; line-height: 1.36; }
 .hero h1:lang(zh) {
   font: 400 clamp(2.9rem, 5.32vw, 5.8rem)/1.16 var(--brush);
   letter-spacing: .055em;
 }
 .lead { max-width: 56ch; margin-block: 1.2em; font-size: 1.08rem; }
+.lead:lang(en) { font-size: clamp(1.06rem, .94rem + .34vw, 1.22rem); }
+.brush-input:lang(en) { font-size: 1.1rem; }
 .sec, .canon-block + .canon-block { margin-block: clamp(45px, 6vw, 85px); }
 .sec > h2 { margin-bottom: .7em; }
 .seal-dot {
@@ -289,8 +291,8 @@ details .sample { margin-bottom: 0; }
 }
 .peaks > svg { position: absolute; }
 .peaks figure svg { width: 100%; display: block; }
-.peaks figcaption { font-size: .82rem; color: var(--ink-soft); }
-.peaks strong { display: block; font: 500 clamp(1.12rem, 1.85vw, 1.62rem)/1.6 var(--display); color: var(--ink); }
+.peaks figcaption { font: .8rem/1.65 var(--font-mono); color: var(--ink-soft); }
+.peaks strong { display: block; font: clamp(.98rem, 1.45vw, 1.32rem)/1.8 var(--font-mono); color: var(--ink); }
 @media (max-width: 560px) {
   .peaks { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 24px; }
 }
