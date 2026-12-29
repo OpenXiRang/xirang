@@ -56,23 +56,19 @@
   to { transform: translateX(26%); opacity: .78; }
 }
 
-@media (min-width: 821px) and (min-aspect-ratio: 19/10) {
-  .painting { height: 100%; background-position-y: 22%; }
-}
-
-@media (max-width: 820px) {
-  .painting {
+@media (max-width: 820px), (max-aspect-ratio: 9/10) {
+  .cover .painting {
     height: min(55%, 107vw);
     background-position-x: 71%;
   }
-  .inside .scene { height: 310px; opacity: .16; }
+  .inside .scene { height: min(310px, 48svh); opacity: .19; }
 }
 
 /* Feather the bottom into the same paper as the examples. */
 .front .scene::after {
   content: '';
   position: absolute;
-  inset: 91% 0 0;
+  inset: 94% 0 0;
   background: linear-gradient(transparent, var(--paper));
 }
 
@@ -135,5 +131,29 @@
     0% { transform: translate(-50%, -50%) scale(.06); opacity: 0; }
     18% { opacity: .98; }
     100% { transform: translate(-50%, -50%) scale(1); opacity: 0; }
+  }
+}
+
+@media (min-width: 540px) and (max-height: 540px),
+       (min-width: 620px) and (max-width: 820px) and (min-aspect-ratio: 11/10) {
+  .cover .painting { height: min(100%, 56vw); background-position-x: 42%; }
+}
+
+/* Keep the summit below the masthead before trimming the distant bank. */
+@media (min-width: 540px) and (min-aspect-ratio: 8/5) {
+  .cover .painting {
+    height: min(56vw, 100% - var(--head) + 2svh);
+    background-position-y: top;
+    mask-image: linear-gradient(transparent, black 6%);
+  }
+  .glint { top: 91%; }
+}
+@media (min-aspect-ratio: 9/5) {
+  .cover .painting {
+    left: auto;
+    width: min(100%, 178svh);
+    mask-image: linear-gradient(transparent, black 6%),
+      linear-gradient(to right, transparent, #0001 5%, #000a 18%, black 29%);
+    mask-composite: intersect;
   }
 }
