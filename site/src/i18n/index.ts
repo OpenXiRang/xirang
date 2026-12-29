@@ -2,6 +2,7 @@ export type Lang = 'en' | 'zh';
 
 export const dict = {
   en: {
+    tab: { name: 'Xi Rang', about: 'Open hardware assembly' },
     nav: { home: 'Home', guide: 'Guide', reference: 'Reference', topology: 'Architecture', budget: 'Budgets' },
     hero: {
       title: 'XiRang',
@@ -99,6 +100,7 @@ export const dict = {
     theme: { light: 'Light mode', dark: 'Dark mode' },
   },
   zh: {
+    tab: { name: '息壤', about: '开源硬件装配' },
     nav: { home: '首页', guide: '指南', reference: '参考', topology: '架构', budget: '预算' },
     hero: {
       title: '息壤',

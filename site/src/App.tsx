@@ -37,6 +37,11 @@ export default function App() {
   const t = dict[lang];
   const front = view === 'home';
 
+  const title = t.tab.name + ' - ' + (front ? t.tab.about : t.nav[view]);
+  useLayoutEffect(() => {
+    document.title = title;
+  }, [title]);
+
   const content = useRef<HTMLElement>(null);
   const followEntry = useRef(false);
 
