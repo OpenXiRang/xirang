@@ -1,8 +1,13 @@
-export function BrushArrow() {
+export function BrushArrow({ direction = 'right' }: { direction?: 'right' | 'down' | 'left' }) {
+  const down = direction === 'down';
+  const turn = down ? 'translate(24 0) rotate(90)' : direction === 'left' ? 'translate(64 0) scale(-1 1)' : undefined;
   return (
-    <svg className="brush-arrow" viewBox="0 0 64 24" fill="currentColor" aria-hidden="true">
-      <path d="M1 17C17 8 31 16 52 10C32 20 19 12 5 18L9 16ZM9 19Q18 16 30 17Q17 15 9 19Z" />
-      <path d="M45 3Q54 9 63 9Q55 13 49 20Q50 15 56 11Q48 9 45 3Z" />
+    <svg className={'brush-arrow ' + direction} viewBox={down ? '0 0 24 64' : '0 0 64 24'}
+      fill="currentColor" aria-hidden="true">
+      <g transform={turn}>
+        <path d="M1 17C17 8 31 16 52 10C32 20 19 12 5 18L9 16ZM9 19Q18 16 30 17Q17 15 9 19Z" />
+        <path d="M45 3Q54 9 63 9Q55 13 49 20Q50 15 56 11Q48 9 45 3Z" />
+      </g>
     </svg>
   );
 }

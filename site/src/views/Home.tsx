@@ -26,7 +26,7 @@ export default function Home({ t, lang, onGo }: { t: Dict; lang: Lang; onGo: (v:
               example.current?.focus({ preventScroll: true });
               example.current?.scrollIntoView();
             }}>
-              {t.hero.example}<i className="arrow down" />
+              {t.hero.example}<BrushArrow direction="down" />
             </button>
           </div>
         </div>
@@ -56,7 +56,7 @@ export default function Home({ t, lang, onGo }: { t: Dict; lang: Lang; onGo: (v:
               ))}
             </dl>
             <details>
-              <summary>{t.solve.json}</summary>
+              <summary><BrushArrow />{t.solve.json}</summary>
               <Code t={t} text={JSON.stringify(solve, null, 2)} />
             </details>
           </div>

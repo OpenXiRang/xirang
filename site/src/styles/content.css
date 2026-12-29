@@ -277,10 +277,21 @@
 .measures button[aria-pressed='true'] { color: var(--seal); border-color: currentColor; }
 .measures button:hover, summary:hover { color: var(--seal); }
 .ridge { transform-origin: center 120px; transition: transform .85s var(--ease-ink); }
-details summary { cursor: pointer; color: var(--celadon); }
+details summary {
+  display: flex;
+  align-items: center;
+  gap: .8em;
+  min-height: 44px;
+  cursor: pointer;
+  color: var(--celadon);
+  list-style: none;
+  --arrow-length: 1.8em;
+}
+summary::-webkit-details-marker { display: none; }
+details[open] > summary .brush-arrow { rotate: 90deg; }
 details .sample { margin-bottom: 0; }
-.layer-map a .brush-arrow { opacity: .58; width: 2.6em; }
-.layer-map a:is(:hover, :focus-visible) .brush-arrow { transform: translateX(5px); opacity: 1; }
+.layer-map a .brush-arrow { opacity: .7; --arrow-length: 2.6em; transition: translate .56s var(--ease-ink), opacity .36s; }
+.layer-map a:is(:hover, :focus-visible) .brush-arrow { opacity: 1; }
 .layer-map a:is(:hover, :focus-visible) .note { color: var(--seal); }
 .peaks {
   position: relative;
