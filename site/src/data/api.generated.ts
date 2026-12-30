@@ -785,6 +785,41 @@ export default [
     "pkg": "xirang-back"
   },
   {
+    "doc": "AMS co-simulation bridge preferring libngspice.so.0 via ctypes with batch ngspice -b fallback.",
+    "kind": "class",
+    "module": "xirang_back.spice_lvs",
+    "name": "LibNgspiceCosimRunner",
+    "pkg": "xirang-back"
+  },
+  {
+    "doc": "Compute (max_abs_dnl_lsb, max_abs_inl_lsb) from a uniformly sampled ramp code sequence.",
+    "kind": "function",
+    "module": "xirang_back.spice_lvs",
+    "name": "compute_adc_linearity",
+    "pkg": "xirang-back"
+  },
+  {
+    "doc": "Compute (sndr_db, enob_bits) using a pure-stdlib DFT with Hann window (coherent/near-coherent tone).",
+    "kind": "function",
+    "module": "xirang_back.spice_lvs",
+    "name": "compute_fft_sndr_enob",
+    "pkg": "xirang-back"
+  },
+  {
+    "doc": "Extracts 2-port complex S-parameters, Noise Figure, and Touchstone .s2p via ngspice -b.",
+    "kind": "class",
+    "module": "xirang_back.spice_lvs",
+    "name": "RfSpiceRunner",
+    "pkg": "xirang-back"
+  },
+  {
+    "doc": "Standard two-tone extrapolation: IIP3 = Pin + (P_fund - P_IM3) / 2.",
+    "kind": "function",
+    "module": "xirang_back.spice_lvs",
+    "name": "estimate_iip3_dbm",
+    "pkg": "xirang-back"
+  },
+  {
     "doc": "",
     "kind": "class",
     "module": "xirang_back.spice_lvs",
@@ -922,6 +957,20 @@ export default [
     "kind": "class",
     "module": "xirang_core.ams_model",
     "name": "MacroViews",
+    "pkg": "xirang-core"
+  },
+  {
+    "doc": "",
+    "kind": "class",
+    "module": "xirang_core.ams_model",
+    "name": "AmsMetricsReceipt",
+    "pkg": "xirang-core"
+  },
+  {
+    "doc": "",
+    "kind": "class",
+    "module": "xirang_core.ams_model",
+    "name": "RfMetricsReceipt",
     "pkg": "xirang-core"
   },
   {
@@ -1996,7 +2045,21 @@ export default [
     "pkg": "xirang-gen"
   },
   {
-    "doc": "Verify XR-TECH-003 4-way port parity (adding VDD/VSS pg_pins for physical/SPICE views).",
+    "doc": "Infer port count (2 or 4) from first data row of a Touchstone v1.1 file.",
+    "kind": "function",
+    "module": "xirang_gen.macro_parity",
+    "name": "parse_touchstone_ports",
+    "pkg": "xirang-gen"
+  },
+  {
+    "doc": "Validate Touchstone v1.1 option line, monotonic frequency grid, and finite S-matrix columns.",
+    "kind": "function",
+    "module": "xirang_gen.macro_parity",
+    "name": "check_touchstone_s2p",
+    "pkg": "xirang-gen"
+  },
+  {
+    "doc": "Verify XR-TECH-003 4-way port parity (plus optional 7th Touchstone S-parameter view check).",
     "kind": "function",
     "module": "xirang_gen.macro_parity",
     "name": "check_macro_parity",

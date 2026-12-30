@@ -186,16 +186,6 @@ class RfSpiceRunner:
             step_ghz = (f_stop_ghz - f_start_ghz) / max(n_pts - 1, 1)
             deck1 = wd / "p1.sp"
             deck2 = wd / "p2.sp"
-            ctl_p1 = (
-                f".ac lin {n_pts} {f_start_ghz}G {f_stop_ghz}G\n"
-                ".control\nrun\nset wr_vecnames\n"
-                f"let s11 = (2*v({in_node})-1)\n"
-                f"let s21 = (2*v({out_node}))\n"
-                "let n = length(frequency)\nlet i = 0\n"
-                "while i < n\n"
-                '  echo "P1" $&frequency[i] $&real(s11)[i] $&imag(s11)[i] $&real(s21)[i] $&imag(s21)[i]\n'
-                "  let i = i + 1\nend\nquit\n.endc\n.end\n"
-            )
             # Use wrdata for robust portability across ngspice versions
             p1_txt = (
                 f"* S-param port1 excitation\n{netlist_body}\n"
