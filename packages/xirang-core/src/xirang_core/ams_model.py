@@ -1,4 +1,4 @@
-"""Frozen AMS, clock/power domain, padring, and solved snapshot value objects."""
+"""Frozen AMS, RF, clock/power domain, padring, and solved snapshot value objects."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -13,9 +13,38 @@ class MacroViews:
     lef: str
     gds: str
     spice: str
+    sparams: str | None = None
 
     def required_paths(self) -> tuple[str, ...]:
-        return (self.rtl, self.behav_rnm, self.liberty, self.lef, self.gds, self.spice)
+        base = (self.rtl, self.behav_rnm, self.liberty, self.lef, self.gds, self.spice)
+        if self.sparams is not None:
+            return base + (self.sparams,)
+        return base
+
+
+@dataclass(frozen=True, slots=True)
+class AmsMetricsReceipt:
+    macro: str
+    vref_v: float | None = None
+    tempco_ppm_c: float | None = None
+    dnl_lsb: float | None = None
+    inl_lsb: float | None = None
+    sndr_db: float | None = None
+    enob_bits: float | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class RfMetricsReceipt:
+    macro: str
+    freq_ghz: float
+    s11_db: float
+    s21_db: float
+    s12_db: float
+    s22_db: float
+    nf_db: float
+    iip3_dbm: float
+    vco_min_ghz: float | None = None
+    vco_max_ghz: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
