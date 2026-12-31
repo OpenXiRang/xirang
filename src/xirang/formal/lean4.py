@@ -7,7 +7,7 @@ import shutil
 import subprocess
 from typing import Any
 
-from xirang.core.tick import Expr, TickModule
+from xirang.core.tick import Expr, TickModule, topo_ordered_wires
 
 
 def find_lake() -> str | None:
@@ -196,7 +196,7 @@ def emit_lean4_module(mod: TickModule) -> str:
     else:
         lines.append("  unit := 0#1")
     lines += ["}", "", "def comb (s : State) (i : Input) : Output :="]
-    for wn, we in sorted(mod.wires.items()):
+    for wn, we in topo_ordered_wires(mod.wires):
         lines.append(f"  let {_lean_ident(wn)} : BitVec {we.width} := {_lean_expr(we, st_names, in_names, w_names, m_names)}")
     lines.append("  {")
     if mod.outputs:
@@ -207,7 +207,7 @@ def emit_lean4_module(mod: TickModule) -> str:
     else:
         lines.append("    unit := 0#1")
     lines += ["  }", "", "def next (s : State) (i : Input) : State :="]
-    for wn, we in sorted(mod.wires.items()):
+    for wn, we in topo_ordered_wires(mod.wires):
         lines.append(f"  let {_lean_ident(wn)} : BitVec {we.width} := {_lean_expr(we, st_names, in_names, w_names, m_names)}")
     lines.append("  {")
     if mod.states or mod.memories:
@@ -391,7 +391,7 @@ def sailStepRv64 (s : ArchState) (insn : BitVec 32) : RetireEvent × ArchState :
   let f3     := BitVec.extractLsb' 12 3 insn
   let rs1    := BitVec.extractLsb' 15 5 insn
   let rs2    := BitVec.extractLsb' 20 5 insn
-  let f7     := BitVec.extractLsb' 25 7 insn
+  let _f7    := BitVec.extractLsb' 25 7 insn
   let immI   := BitVec.signExtend 64 (BitVec.extractLsb' 20 12 insn)
   let immS   := BitVec.signExtend 64 ((BitVec.extractLsb' 25 7 insn) ++ (BitVec.extractLsb' 7 5 insn))
   let immB   := BitVec.signExtend 64 (
@@ -614,7 +614,7 @@ def emit_lean4_bundle(mod: TickModule, out_dir: pathlib.Path) -> LeanBundle:
     lakefile = out_dir / "lakefile.toml"
     lakefile.write_text(
         'name = "oxr_lean"\n'
-        'version = "0.7.1"\n'
+        'version = "0.7.2"\n'
         'defaultTargets = ["oxr_leansim"]\n\n'
         '[[lean_lib]]\n'
         'name = "OxrLean"\n\n'

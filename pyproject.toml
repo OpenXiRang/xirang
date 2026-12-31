@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "xirang"
-version = "0.7.1"
+version = "0.7.2"
 description = "XiRang (息壤) - hardware package manager, contract solver, native formal IR, polyglot driver, and SoC assembler"
 readme = "README.md"
 license = "MIT OR Apache-2.0 OR MulanPSL-2.0"

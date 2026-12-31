@@ -229,3 +229,42 @@ endmodule
     m_flat = lift_verilog_to_tickir(sv, top="alu_mem", flatten_memories=True)
     assert m_flat.check_well_formed() == []
     assert len(m_flat.memories) == 0
+
+
+def test_procmux_wire_topo_order_lean4_and_smt(tmp_path) -> None:
+    """Multi-$procmux wire graphs (e.g. w_procmux_12 -> w_procmux_9) must emit in topo order."""
+    from xirang.core.tick import Expr, Property, Signal, TickModule, topo_ordered_wires
+    from xirang.formal.lean4 import emit_lean4_bundle, find_lake
+    from xirang.formal.smt import check_properties_kinduct
+
+    mod = TickModule(
+        name="procmux_topo",
+        inputs=[Signal("rst", 1, "input"), Signal("en", 1, "input"), Signal("imm", 8, "input")],
+        outputs=[Signal("rd", 8, "output")],
+        states=[Signal("q", 8, "state", init=0)],
+        wires={
+            "w_procmux_1": Expr.ite(Expr.var("rst", 1), Expr.const(0, 8), Expr.var("w_procmux_9", 8)),
+            "w_procmux_12": Expr.binary("add", Expr.var("w_procmux_9", 8), Expr.const(1, 8), 8),
+            "w_procmux_9": Expr.ite(
+                Expr.var("en", 1),
+                Expr.binary("add", Expr.var("q", 8), Expr.var("imm", 8), 8),
+                Expr.var("q", 8),
+            ),
+        },
+        next_state={"q": Expr.var("w_procmux_1", 8)},
+        output_exprs={"rd": Expr.var("w_procmux_12", 8)},
+        properties=[
+            Property("rst_hi", Expr.var("rst", 1), kind="assume"),
+            Property("q_zero", Expr.binary("eq", Expr.var("w_procmux_1", 8), Expr.const(0, 8), 1), kind="assert"),
+        ],
+    )
+    order = [name for name, _ in topo_ordered_wires(mod.wires)]
+    assert order.index("w_procmux_9") < order.index("w_procmux_1")
+    assert order.index("w_procmux_9") < order.index("w_procmux_12")
+    assert check_properties_kinduct(mod, k=2)["ok"]
+    bundle = emit_lean4_bundle(mod, tmp_path / "lean_topo")
+    lean_code = (tmp_path / "lean_topo/OxrLean/Procmux_topo.lean").read_text(encoding="utf-8")
+    assert lean_code.index("let w_procmux_9") < lean_code.index("let w_procmux_1 ")
+    if find_lake():
+        built = bundle.build()
+        assert built["ok"], built

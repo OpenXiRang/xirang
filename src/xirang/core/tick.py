@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import dataclasses
+import graphlib
 import hashlib
 import json
 from typing import Any
@@ -372,3 +373,29 @@ def eval_tick_step(
         nxt_mems[mem.name] = dict(_eval_expr_py(expr, env, mod.wires, mems, wire_cache)) if expr else dict(mems.get(mem.name, {}))
 
     return outputs, nxt_state, nxt_mems
+
+
+def _expr_var_refs(expr: Expr, out: set[str]) -> None:
+    if expr.op == "var" and expr.args:
+        out.add(str(expr.args[0]))
+        return
+    for a in expr.args:
+        if isinstance(a, Expr):
+            _expr_var_refs(a, out)
+
+
+def topo_ordered_wires(wires: dict[str, Expr]) -> list[tuple[str, Expr]]:
+    """Return wires in topological dependency order (definitions before consumers)."""
+    if not wires:
+        return []
+    sorter: graphlib.TopologicalSorter[str] = graphlib.TopologicalSorter()
+    for name in sorted(wires):
+        refs: set[str] = set()
+        _expr_var_refs(wires[name], refs)
+        deps = sorted(r for r in refs if r in wires and r != name)
+        sorter.add(name, *deps)
+    try:
+        order = list(sorter.static_order())
+    except graphlib.CycleError:
+        return sorted(wires.items())
+    return [(n, wires[n]) for n in order if n in wires]

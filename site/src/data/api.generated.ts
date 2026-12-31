@@ -1401,6 +1401,13 @@ export default [
     "pkg": "xirang"
   },
   {
+    "doc": "Return wires in topological dependency order (definitions before consumers).",
+    "kind": "function",
+    "module": "xirang.core.tick",
+    "name": "topo_ordered_wires",
+    "pkg": "xirang"
+  },
+  {
     "doc": "严格相等：True 不等于 1，False 不等于 0。",
     "kind": "function",
     "module": "xirang.core.when",
