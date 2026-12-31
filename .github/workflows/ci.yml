@@ -24,7 +24,7 @@ jobs:
       - name: 设备树编译器
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq device-tree-compiler u-boot-tools iverilog verilator ghdl
+          sudo apt-get install -y -qq device-tree-compiler u-boot-tools iverilog verilator ghdl z3 python3-z3
 
       # F 与 E9 是真错：未定义的名字、引用在赋值之前、语法错。
       # 「局部变量遮蔽同名导入」归 F823——那一条让整条命令挂过一次。
