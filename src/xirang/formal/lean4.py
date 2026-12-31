@@ -1,4 +1,4 @@
-"""Zero-sorry Lean 4 Std.BitVec emitter and oxr_leansim project generator (BP46)."""
+"""Zero-sorry Lean 4 Std.BitVec + MemArray emitter and RV64I/CSR/Trap SailRiscv reference."""
 from __future__ import annotations
 
 import dataclasses
@@ -14,18 +14,28 @@ def find_lake() -> str | None:
     found = shutil.which("lake")
     if found:
         return found
-    cand = pathlib.Path.home() / ".elan" / "bin" / "lake"
-    return str(cand) if cand.is_file() else None
+    for cand in (pathlib.Path("/usr/local/bin/lake"), pathlib.Path("/opt/elan/bin/lake"), pathlib.Path.home() / ".elan" / "bin" / "lake"):
+        if cand.is_file():
+            return str(cand)
+    return None
 
 
 def _lean_ident(name: str) -> str:
     clean = "".join(ch if ch.isalnum() or ch == "_" else "_" for ch in name)
     if not clean or clean[0].isdigit():
         clean = f"s_{clean}"
+    if clean in ("end", "def", "let", "in", "if", "then", "else", "match", "with", "where", "structure", "theorem", "by", "fun", "do", "return", "for", "mut"):
+        clean = f"v_{clean}"
     return clean
 
 
-def _lean_expr(expr: Expr, state_names: set[str], input_names: set[str], wire_names: set[str]) -> str:
+def _lean_expr(
+    expr: Expr,
+    state_names: set[str],
+    input_names: set[str],
+    wire_names: set[str],
+    mem_names: set[str],
+) -> str:
     op = expr.op
     w = max(1, expr.width)
     if op == "const":
@@ -40,53 +50,104 @@ def _lean_expr(expr: Expr, state_names: set[str], input_names: set[str], wire_na
         if raw in wire_names:
             return ident
         return f"(0#{w})"
+    if op == "mem_var":
+        raw = str(expr.args[0])
+        return f"s.{_lean_ident(raw)}" if raw in mem_names else f"(fun _ => 0#{w})"
+    if op == "mem_read":
+        mname = _lean_ident(str(expr.args[0]))
+        addr = _lean_expr(expr.args[1], state_names, input_names, wire_names, mem_names)
+        return f"(s.{mname} ({addr}.setWidth _))"
+    if op == "mem_store":
+        base = _lean_expr(expr.args[0], state_names, input_names, wire_names, mem_names)
+        addr = _lean_expr(expr.args[1], state_names, input_names, wire_names, mem_names)
+        data = _lean_expr(expr.args[2], state_names, input_names, wire_names, mem_names)
+        return f"(fun a => if a == ({addr}.setWidth _) then ({data}.setWidth _) else ({base}) a)"
+    if op == "zext":
+        a = _lean_expr(expr.args[0], state_names, input_names, wire_names, mem_names)
+        return f"(BitVec.zeroExtend {w} {a})"
+    if op == "sext":
+        a = _lean_expr(expr.args[0], state_names, input_names, wire_names, mem_names)
+        return f"(BitVec.signExtend {w} {a})"
     if op == "not":
-        return f"(~~~{_lean_expr(expr.args[0], state_names, input_names, wire_names)})"
+        return f"((~~~{_lean_expr(expr.args[0], state_names, input_names, wire_names, mem_names)}).setWidth {w})"
     if op == "lnot":
-        a = _lean_expr(expr.args[0], state_names, input_names, wire_names)
-        return f"(if {a} == 0#{expr.args[0].width} then 1#1 else 0#1)"
+        a = _lean_expr(expr.args[0], state_names, input_names, wire_names, mem_names)
+        return f"(if {a} == 0#{expr.args[0].width} then 1#{w} else 0#{w})"
     if op == "neg":
-        return f"(-{_lean_expr(expr.args[0], state_names, input_names, wire_names)})"
+        return f"((-{_lean_expr(expr.args[0], state_names, input_names, wire_names, mem_names)}).setWidth {w})"
+    if op == "red_and":
+        ae = expr.args[0]
+        a = _lean_expr(ae, state_names, input_names, wire_names, mem_names)
+        full = (1 << ae.width) - 1
+        return f"(if {a} == {full}#{ae.width} then 1#{w} else 0#{w})"
+    if op == "red_or":
+        ae = expr.args[0]
+        a = _lean_expr(ae, state_names, input_names, wire_names, mem_names)
+        return f"(if {a} != 0#{ae.width} then 1#{w} else 0#{w})"
+    if op == "red_xor":
+        ae = expr.args[0]
+        a = _lean_expr(ae, state_names, input_names, wire_names, mem_names)
+        if ae.width == 1:
+            return f"(BitVec.zeroExtend {w} {a})"
+        bits = " ^^^ ".join(f"(BitVec.extractLsb' {k} 1 {a})" for k in range(ae.width))
+        return f"(BitVec.zeroExtend {w} ({bits}))"
     if op == "ite":
-        c = _lean_expr(expr.args[0], state_names, input_names, wire_names)
-        t = _lean_expr(expr.args[1], state_names, input_names, wire_names)
-        f = _lean_expr(expr.args[2], state_names, input_names, wire_names)
+        c = _lean_expr(expr.args[0], state_names, input_names, wire_names, mem_names)
+        t = _lean_expr(expr.args[1], state_names, input_names, wire_names, mem_names)
+        f = _lean_expr(expr.args[2], state_names, input_names, wire_names, mem_names)
         return f"(if {c} != 0#{expr.args[0].width} then {t} else {f})"
     if op == "slice":
-        a = _lean_expr(expr.args[0], state_names, input_names, wire_names)
+        a = _lean_expr(expr.args[0], state_names, input_names, wire_names, mem_names)
         hi, lo = int(expr.args[1]), int(expr.args[2])
         return f"(BitVec.extractLsb' {lo} {hi - lo + 1} {a})"
     if op == "concat":
-        parts = [_lean_expr(p, state_names, input_names, wire_names) for p in expr.args]
+        parts = [_lean_expr(p, state_names, input_names, wire_names, mem_names) for p in expr.args]
         acc = parts[0]
         for p in parts[1:]:
             acc = f"({acc} ++ {p})"
         return acc
 
-    a = _lean_expr(expr.args[0], state_names, input_names, wire_names)
-    b = _lean_expr(expr.args[1], state_names, input_names, wire_names)
-    op_map = {
-        "add": "+",
-        "sub": "-",
-        "and": "&&&",
-        "or": "|||",
-        "xor": "^^^",
-        "shl": "<<<",
-        "lshr": ">>>",
-    }
+    ae, be = expr.args[0], expr.args[1]
+    a = _lean_expr(ae, state_names, input_names, wire_names, mem_names)
+    b = _lean_expr(be, state_names, input_names, wire_names, mem_names)
+    cw = max(ae.width, be.width, w if op in ("add", "sub", "mul", "and", "or", "xor", "xnor") else 1)
+    aw_e = f"(BitVec.zeroExtend {cw} {a})" if ae.width != cw else a
+    bw_e = f"(BitVec.zeroExtend {cw} {b})" if be.width != cw else b
+    op_map = {"add": "+", "sub": "-", "mul": "*", "and": "&&&", "or": "|||", "xor": "^^^"}
     if op in op_map:
-        return f"(({a} {op_map[op]} {b}).setWidth {w})"
-    cmp_map = {"eq": "==", "ne": "!="}
-    if op in cmp_map:
-        return f"(if {a} {cmp_map[op]} {b} then 1#1 else 0#1)"
+        return f"(({aw_e} {op_map[op]} {bw_e}).setWidth {w})"
+    if op == "xnor":
+        return f"((~~~({aw_e} ^^^ {bw_e})).setWidth {w})"
+    if op == "udiv":
+        return f"(if {bw_e} == 0#{cw} then {(1 << w) - 1}#{w} else ({aw_e} / {bw_e}).setWidth {w})"
+    if op == "umod":
+        return f"(if {bw_e} == 0#{cw} then ({aw_e}).setWidth {w} else ({aw_e} % {bw_e}).setWidth {w})"
+    if op == "shl":
+        return f"(({aw_e} <<< {bw_e}.toNat).setWidth {w})"
+    if op == "lshr":
+        return f"(({aw_e} >>> {bw_e}.toNat).setWidth {w})"
+    if op == "ashr":
+        return f"((BitVec.sshiftRight {aw_e} {bw_e}.toNat).setWidth {w})"
+    if op == "eq":
+        return f"(if {aw_e} == {bw_e} then 1#{w} else 0#{w})"
+    if op == "ne":
+        return f"(if {aw_e} != {bw_e} then 1#{w} else 0#{w})"
     if op == "ult":
-        return f"(if BitVec.ult {a} {b} then 1#1 else 0#1)"
+        return f"(if BitVec.ult {aw_e} {bw_e} then 1#{w} else 0#{w})"
     if op == "ule":
-        return f"(if BitVec.ule {a} {b} then 1#1 else 0#1)"
+        return f"(if BitVec.ule {aw_e} {bw_e} then 1#{w} else 0#{w})"
     if op == "ugt":
-        return f"(if BitVec.ult {b} {a} then 1#1 else 0#1)"
+        return f"(if BitVec.ult {bw_e} {aw_e} then 1#{w} else 0#{w})"
     if op == "uge":
-        return f"(if BitVec.ule {b} {a} then 1#1 else 0#1)"
+        return f"(if BitVec.ule {bw_e} {aw_e} then 1#{w} else 0#{w})"
+    if op == "slt":
+        return f"(if BitVec.slt (BitVec.signExtend {cw} {a}) (BitVec.signExtend {cw} {b}) then 1#{w} else 0#{w})"
+    if op == "sle":
+        return f"(if BitVec.sle (BitVec.signExtend {cw} {a}) (BitVec.signExtend {cw} {b}) then 1#{w} else 0#{w})"
+    if op == "sgt":
+        return f"(if BitVec.slt (BitVec.signExtend {cw} {b}) (BitVec.signExtend {cw} {a}) then 1#{w} else 0#{w})"
+    if op == "sge":
+        return f"(if BitVec.sle (BitVec.signExtend {cw} {b}) (BitVec.signExtend {cw} {a}) then 1#{w} else 0#{w})"
     return f"(0#{w})"
 
 
@@ -96,6 +157,7 @@ def emit_lean4_module(mod: TickModule) -> str:
     st_names = {s.name for s in mod.states}
     in_names = {s.name for s in (*mod.inputs, *mod.undef_inputs)}
     w_names = set(mod.wires)
+    m_names = {m.name for m in mod.memories}
 
     lines = [
         "import Std.Tactic.BVDecide",
@@ -104,12 +166,16 @@ def emit_lean4_module(mod: TickModule) -> str:
         "",
         "structure State where",
     ]
-    if mod.states:
+    if mod.states or mod.memories:
         for s in mod.states:
             lines.append(f"  {_lean_ident(s.name)} : BitVec {s.width}")
+        for m in mod.memories:
+            lines.append(f"  {_lean_ident(m.name)} : BitVec {m.addr_width} -> BitVec {m.elem_width}")
     else:
         lines.append("  unit : BitVec 1 := 0#1")
-    lines += ["  deriving Repr, DecidableEq", "", "structure Input where"]
+    if not mod.memories:
+        lines.append("  deriving Repr, DecidableEq")
+    lines += ["", "structure Input where"]
     if mod.inputs or mod.undef_inputs:
         for s in (*mod.inputs, *mod.undef_inputs):
             lines.append(f"  {_lean_ident(s.name)} : BitVec {s.width}")
@@ -122,31 +188,37 @@ def emit_lean4_module(mod: TickModule) -> str:
     else:
         lines.append("  unit : BitVec 1 := 0#1")
     lines += ["  deriving Repr, DecidableEq", "", "def initState : State := {"]
-    if mod.states:
+    if mod.states or mod.memories:
         for s in mod.states:
             lines.append(f"  {_lean_ident(s.name)} := {(s.init or 0) & ((1 << s.width) - 1)}#{s.width}")
+        for m in mod.memories:
+            lines.append(f"  {_lean_ident(m.name)} := fun _ => 0#{m.elem_width}")
     else:
         lines.append("  unit := 0#1")
     lines += ["}", "", "def comb (s : State) (i : Input) : Output :="]
     for wn, we in sorted(mod.wires.items()):
-        lines.append(f"  let {_lean_ident(wn)} : BitVec {we.width} := {_lean_expr(we, st_names, in_names, w_names)}")
+        lines.append(f"  let {_lean_ident(wn)} : BitVec {we.width} := {_lean_expr(we, st_names, in_names, w_names, m_names)}")
     lines.append("  {")
     if mod.outputs:
         for o in mod.outputs:
             expr = mod.output_exprs.get(o.name)
-            val = _lean_expr(expr, st_names, in_names, w_names) if expr else f"0#{o.width}"
+            val = _lean_expr(expr, st_names, in_names, w_names, m_names) if expr else f"0#{o.width}"
             lines.append(f"    {_lean_ident(o.name)} := {val}")
     else:
         lines.append("    unit := 0#1")
     lines += ["  }", "", "def next (s : State) (i : Input) : State :="]
     for wn, we in sorted(mod.wires.items()):
-        lines.append(f"  let {_lean_ident(wn)} : BitVec {we.width} := {_lean_expr(we, st_names, in_names, w_names)}")
+        lines.append(f"  let {_lean_ident(wn)} : BitVec {we.width} := {_lean_expr(we, st_names, in_names, w_names, m_names)}")
     lines.append("  {")
-    if mod.states:
+    if mod.states or mod.memories:
         for st in mod.states:
             expr = mod.next_state.get(st.name)
-            val = _lean_expr(expr, st_names, in_names, w_names) if expr else f"s.{_lean_ident(st.name)}"
+            val = _lean_expr(expr, st_names, in_names, w_names, m_names) if expr else f"s.{_lean_ident(st.name)}"
             lines.append(f"    {_lean_ident(st.name)} := {val}")
+        for m in mod.memories:
+            expr = mod.next_mem.get(m.name)
+            val = _lean_expr(expr, st_names, in_names, w_names, m_names) if expr else f"s.{_lean_ident(m.name)}"
+            lines.append(f"    {_lean_ident(m.name)} := {val}")
     else:
         lines.append("    unit := 0#1")
     lines += [
@@ -212,6 +284,16 @@ theorem stepRefines_refl {S I O : Type} (step : S -> I -> O × S) :
   subst h
   exact ⟨rfl, rfl⟩
 
+theorem stepRefines_comp {S1 S2 S3 I O : Type}
+    {R12 : S1 -> S2 -> Prop} {R23 : S2 -> S3 -> Prop}
+    {st1 : S1 -> I -> O × S1} {st2 : S2 -> I -> O × S2} {st3 : S3 -> I -> O × S3}
+    (h12 : StepRefines R12 st1 st2) (h23 : StepRefines R23 st2 st3) :
+    StepRefines (fun a c => ∃ b, R12 a b ∧ R23 b c) st1 st3 := by
+  intro s1 s3 i ⟨s2, hr12, hr23⟩
+  have ⟨ho1, hn1⟩ := h12 s1 s2 i hr12
+  have ⟨ho2, hn2⟩ := h23 s2 s3 i hr23
+  exact ⟨ho1.trans ho2, ⟨(st2 s2 i).2, hn1, hn2⟩⟩
+
 end OxrLean.AbiLaws
 """
 
@@ -221,25 +303,274 @@ def emit_sail_riscv_lean() -> str:
 
 namespace OxrLean.SailRiscv
 
-/-- Minimal abstract RV64 single-step architectural state for retirement commuting proof. -/
+/-- Full RV64I + Branch + Load/Store + CSR/Trap architectural state. -/
 structure ArchState where
-  pc   : BitVec 64
-  rd   : BitVec 64
+  pc      : BitVec 64
+  regs    : BitVec 5 -> BitVec 64
+  mstatus : BitVec 64
+  mtvec   : BitVec 64
+  mepc    : BitVec 64
+  mcause  : BitVec 64
+  dmem    : BitVec 64 -> BitVec 8
+  priv    : BitVec 2
+
+def initState (resetVec : BitVec 64) : ArchState := {
+  pc      := resetVec
+  regs    := fun _ => 0#64
+  mstatus := 0#64
+  mtvec   := 0#64
+  mepc    := 0#64
+  mcause  := 0#64
+  dmem    := fun _ => 0#8
+  priv    := 3#2
+}
+
+def readReg (s : ArchState) (r : BitVec 5) : BitVec 64 :=
+  if r == 0#5 then 0#64 else s.regs r
+
+def writeReg (s : ArchState) (r : BitVec 5) (v : BitVec 64) : ArchState :=
+  if r == 0#5 then s else { s with regs := fun k => if k == r then v else s.regs k }
+
+def loadWord (m : BitVec 64 -> BitVec 8) (addr : BitVec 64) : BitVec 32 :=
+  let b0 := m addr
+  let b1 := m (addr + 1#64)
+  let b2 := m (addr + 2#64)
+  let b3 := m (addr + 3#64)
+  b3 ++ b2 ++ b1 ++ b0
+
+def loadDword (m : BitVec 64 -> BitVec 8) (addr : BitVec 64) : BitVec 64 :=
+  let lo := loadWord m addr
+  let hi := loadWord m (addr + 4#64)
+  hi ++ lo
+
+def storeWord (m : BitVec 64 -> BitVec 8) (addr : BitVec 64) (v : BitVec 32) : BitVec 64 -> BitVec 8 :=
+  fun a =>
+    if a == addr then BitVec.extractLsb' 0 8 v
+    else if a == addr + 1#64 then BitVec.extractLsb' 8 8 v
+    else if a == addr + 2#64 then BitVec.extractLsb' 16 8 v
+    else if a == addr + 3#64 then BitVec.extractLsb' 24 8 v
+    else m a
+
+def storeDword (m : BitVec 64 -> BitVec 8) (addr : BitVec 64) (v : BitVec 64) : BitVec 64 -> BitVec 8 :=
+  let m1 := storeWord m addr (BitVec.extractLsb' 0 32 v)
+  storeWord m1 (addr + 4#64) (BitVec.extractLsb' 32 32 v)
+
+def takeTrap (s : ArchState) (cause : BitVec 64) : ArchState :=
+  { s with
+    mepc   := s.pc
+    mcause := cause
+    pc     := s.mtvec &&& (~~~3#64)
+    priv   := 3#2 }
+
+def readCsr (s : ArchState) (csr : BitVec 12) : BitVec 64 :=
+  if csr == 0x300#12 then s.mstatus
+  else if csr == 0x305#12 then s.mtvec
+  else if csr == 0x341#12 then s.mepc
+  else if csr == 0x342#12 then s.mcause
+  else 0#64
+
+def writeCsr (s : ArchState) (csr : BitVec 12) (v : BitVec 64) : ArchState :=
+  if csr == 0x300#12 then { s with mstatus := v }
+  else if csr == 0x305#12 then { s with mtvec := v }
+  else if csr == 0x341#12 then { s with mepc := v }
+  else if csr == 0x342#12 then { s with mcause := v }
+  else s
+
+structure RetireEvent where
+  pc    : BitVec 64
+  insn  : BitVec 32
+  rd    : BitVec 5
+  wdata : BitVec 64
+  trap  : Bool
   deriving Repr, DecidableEq
 
-/-- Concrete pipeline step commits identical architectural state on ADDI retirement. -/
-def sailStepAddi (s : ArchState) (imm : BitVec 64) : ArchState :=
-  { pc := s.pc + 4#64, rd := s.rd + imm }
+/-- Single-step RV64I + Branch + Load/Store + CSR/Trap architectural semantics. -/
+def sailStepRv64 (s : ArchState) (insn : BitVec 32) : RetireEvent × ArchState :=
+  let opcode := BitVec.extractLsb' 0 7 insn
+  let rd     := BitVec.extractLsb' 7 5 insn
+  let f3     := BitVec.extractLsb' 12 3 insn
+  let rs1    := BitVec.extractLsb' 15 5 insn
+  let rs2    := BitVec.extractLsb' 20 5 insn
+  let f7     := BitVec.extractLsb' 25 7 insn
+  let immI   := BitVec.signExtend 64 (BitVec.extractLsb' 20 12 insn)
+  let immS   := BitVec.signExtend 64 ((BitVec.extractLsb' 25 7 insn) ++ (BitVec.extractLsb' 7 5 insn))
+  let immB   := BitVec.signExtend 64 (
+    (BitVec.extractLsb' 31 1 insn) ++ (BitVec.extractLsb' 7 1 insn) ++
+    (BitVec.extractLsb' 25 6 insn) ++ (BitVec.extractLsb' 8 4 insn) ++ 0#1)
+  let immU   := BitVec.signExtend 64 ((BitVec.extractLsb' 12 20 insn) ++ 0#12)
+  let immJ   := BitVec.signExtend 64 (
+    (BitVec.extractLsb' 31 1 insn) ++ (BitVec.extractLsb' 12 8 insn) ++
+    (BitVec.extractLsb' 20 1 insn) ++ (BitVec.extractLsb' 21 10 insn) ++ 0#1)
+  let v1     := readReg s rs1
+  let v2     := readReg s rs2
+  let pc4    := s.pc + 4#64
+  let csr    := BitVec.extractLsb' 20 12 insn
+  let shamt6 := (BitVec.extractLsb' 20 6 insn).toNat
+  let shamt5 := (BitVec.extractLsb' 20 5 insn).toNat
+  -- LUI
+  if opcode == 0x37#7 then
+    ({ pc := s.pc, insn, rd, wdata := if rd == 0#5 then 0#64 else immU, trap := false },
+     { writeReg s rd immU with pc := pc4 })
+  -- AUIPC
+  else if opcode == 0x17#7 then
+    let res := s.pc + immU
+    ({ pc := s.pc, insn, rd, wdata := if rd == 0#5 then 0#64 else res, trap := false },
+     { writeReg s rd res with pc := pc4 })
+  -- JAL
+  else if opcode == 0x6F#7 then
+    ({ pc := s.pc, insn, rd, wdata := if rd == 0#5 then 0#64 else pc4, trap := false },
+     { writeReg s rd pc4 with pc := s.pc + immJ })
+  -- JALR
+  else if opcode == 0x67#7 then
+    let tgt := (v1 + immI) &&& (~~~1#64)
+    ({ pc := s.pc, insn, rd, wdata := if rd == 0#5 then 0#64 else pc4, trap := false },
+     { writeReg s rd pc4 with pc := tgt })
+  -- BRANCH
+  else if opcode == 0x63#7 then
+    let taken :=
+      if f3 == 0#3 then v1 == v2
+      else if f3 == 1#3 then v1 != v2
+      else if f3 == 4#3 then BitVec.slt v1 v2
+      else if f3 == 5#3 then BitVec.sle v2 v1
+      else if f3 == 6#3 then BitVec.ult v1 v2
+      else if f3 == 7#3 then BitVec.ule v2 v1
+      else false
+    ({ pc := s.pc, insn, rd := 0#5, wdata := 0#64, trap := false },
+     { s with pc := if taken then s.pc + immB else pc4 })
+  -- LOAD
+  else if opcode == 0x03#7 then
+    let addr := v1 + immI
+    let res :=
+      if f3 == 0#3 then BitVec.signExtend 64 (s.dmem addr)
+      else if f3 == 1#3 then BitVec.signExtend 64 ((s.dmem (addr + 1#64)) ++ (s.dmem addr))
+      else if f3 == 2#3 then BitVec.signExtend 64 (loadWord s.dmem addr)
+      else if f3 == 3#3 then loadDword s.dmem addr
+      else if f3 == 4#3 then BitVec.zeroExtend 64 (s.dmem addr)
+      else if f3 == 5#3 then BitVec.zeroExtend 64 ((s.dmem (addr + 1#64)) ++ (s.dmem addr))
+      else if f3 == 6#3 then BitVec.zeroExtend 64 (loadWord s.dmem addr)
+      else 0#64
+    ({ pc := s.pc, insn, rd, wdata := if rd == 0#5 then 0#64 else res, trap := false },
+     { writeReg s rd res with pc := pc4 })
+  -- STORE
+  else if opcode == 0x23#7 then
+    let addr := v1 + immS
+    let nm :=
+      if f3 == 0#3 then fun a => if a == addr then BitVec.extractLsb' 0 8 v2 else s.dmem a
+      else if f3 == 1#3 then
+        fun a =>
+          if a == addr then BitVec.extractLsb' 0 8 v2
+          else if a == addr + 1#64 then BitVec.extractLsb' 8 8 v2
+          else s.dmem a
+      else if f3 == 2#3 then storeWord s.dmem addr (BitVec.extractLsb' 0 32 v2)
+      else storeDword s.dmem addr v2
+    ({ pc := s.pc, insn, rd := 0#5, wdata := 0#64, trap := false },
+     { s with dmem := nm, pc := pc4 })
+  -- OP-IMM
+  else if opcode == 0x13#7 then
+    let res :=
+      if f3 == 0#3 then v1 + immI
+      else if f3 == 2#3 then if BitVec.slt v1 immI then 1#64 else 0#64
+      else if f3 == 3#3 then if BitVec.ult v1 immI then 1#64 else 0#64
+      else if f3 == 4#3 then v1 ^^^ immI
+      else if f3 == 6#3 then v1 ||| immI
+      else if f3 == 7#3 then v1 &&& immI
+      else if f3 == 1#3 then v1 <<< shamt6
+      else if (f3 == 5#3) && ((BitVec.extractLsb' 30 1 insn) == 1#1) then BitVec.sshiftRight v1 shamt6
+      else v1 >>> shamt6
+    ({ pc := s.pc, insn, rd, wdata := if rd == 0#5 then 0#64 else res, trap := false },
+     { writeReg s rd res with pc := pc4 })
+  -- OP-IMM-32
+  else if opcode == 0x1B#7 then
+    let v1w := BitVec.extractLsb' 0 32 v1
+    let iw  := BitVec.extractLsb' 0 32 immI
+    let wres :=
+      if f3 == 0#3 then v1w + iw
+      else if f3 == 1#3 then v1w <<< shamt5
+      else if (f3 == 5#3) && ((BitVec.extractLsb' 30 1 insn) == 1#1) then BitVec.sshiftRight v1w shamt5
+      else v1w >>> shamt5
+    let res := BitVec.signExtend 64 wres
+    ({ pc := s.pc, insn, rd, wdata := if rd == 0#5 then 0#64 else res, trap := false },
+     { writeReg s rd res with pc := pc4 })
+  -- OP
+  else if opcode == 0x33#7 then
+    let sub := (BitVec.extractLsb' 30 1 insn) == 1#1
+    let res :=
+      if f3 == 0#3 then if sub then v1 - v2 else v1 + v2
+      else if f3 == 1#3 then v1 <<< ((BitVec.extractLsb' 0 6 v2).toNat)
+      else if f3 == 2#3 then if BitVec.slt v1 v2 then 1#64 else 0#64
+      else if f3 == 3#3 then if BitVec.ult v1 v2 then 1#64 else 0#64
+      else if f3 == 4#3 then v1 ^^^ v2
+      else if f3 == 5#3 then
+        if sub then BitVec.sshiftRight v1 ((BitVec.extractLsb' 0 6 v2).toNat)
+        else v1 >>> ((BitVec.extractLsb' 0 6 v2).toNat)
+      else if f3 == 6#3 then v1 ||| v2
+      else v1 &&& v2
+    ({ pc := s.pc, insn, rd, wdata := if rd == 0#5 then 0#64 else res, trap := false },
+     { writeReg s rd res with pc := pc4 })
+  -- OP-32
+  else if opcode == 0x3B#7 then
+    let v1w := BitVec.extractLsb' 0 32 v1
+    let v2w := BitVec.extractLsb' 0 32 v2
+    let sub := (BitVec.extractLsb' 30 1 insn) == 1#1
+    let wres :=
+      if f3 == 0#3 then if sub then v1w - v2w else v1w + v2w
+      else if f3 == 1#3 then v1w <<< ((BitVec.extractLsb' 0 5 v2w).toNat)
+      else if sub then BitVec.sshiftRight v1w ((BitVec.extractLsb' 0 5 v2w).toNat)
+      else v1w >>> ((BitVec.extractLsb' 0 5 v2w).toNat)
+    let res := BitVec.signExtend 64 wres
+    ({ pc := s.pc, insn, rd, wdata := if rd == 0#5 then 0#64 else res, trap := false },
+     { writeReg s rd res with pc := pc4 })
+  -- SYSTEM (CSRRW/CSRRS/CSRRC/ECALL/MRET)
+  else if opcode == 0x73#7 then
+    if f3 == 0#3 then
+      if insn == 0x00000073#32 then
+        ({ pc := s.pc, insn, rd := 0#5, wdata := 0#64, trap := true }, takeTrap s 11#64)
+      else if insn == 0x30200073#32 then
+        ({ pc := s.pc, insn, rd := 0#5, wdata := 0#64, trap := false }, { s with pc := s.mepc })
+      else
+        ({ pc := s.pc, insn, rd := 0#5, wdata := 0#64, trap := true }, takeTrap s 2#64)
+    else
+      let old := readCsr s csr
+      let nw :=
+        if f3 == 1#3 then v1
+        else if f3 == 2#3 then old ||| v1
+        else if f3 == 3#3 then old &&& (~~~v1)
+        else old
+      let s1 := writeReg s rd old
+      let s2 := writeCsr s1 csr nw
+      ({ pc := s.pc, insn, rd, wdata := if rd == 0#5 then 0#64 else old, trap := false },
+       { s2 with pc := pc4 })
+  -- Illegal opcode -> trap cause 2
+  else
+    ({ pc := s.pc, insn, rd := 0#5, wdata := 0#64, trap := true }, takeTrap s 2#64)
 
-def rtlCommitAddi (s : ArchState) (imm : BitVec 64) : ArchState :=
-  { pc := s.pc + 4#64, rd := s.rd + imm }
+theorem readReg_x0_zero (s : ArchState) : readReg s 0#5 = 0#64 := by
+  simp [readReg]
 
-theorem addi_retire_commutes (s : ArchState) (imm : BitVec 64) :
-    rtlCommitAddi s imm = sailStepAddi s imm := rfl
+theorem writeReg_x0_zero (s : ArchState) (v : BitVec 64) : writeReg s 0#5 v = s := by
+  simp [writeReg]
+
+theorem ecall_sets_mepc_and_jumps_mtvec (s : ArchState) :
+    let (_, s') := sailStepRv64 s 0x00000073#32
+    s'.mepc = s.pc ∧ s'.mcause = 11#64 ∧ s'.pc = (s.mtvec &&& (~~~3#64)) := by
+  simp [sailStepRv64, takeTrap]
+
+theorem mret_restores_mepc (s : ArchState) :
+    let (_, s') := sailStepRv64 s 0x30200073#32
+    s'.pc = s.mepc := by
+  simp [sailStepRv64]
 
 theorem addi_pc_advances_four (pc : BitVec 64) :
     ((pc + 4#64) - pc) = 4#64 := by
   bv_decide
+
+theorem sub_add_cancel (a b : BitVec 64) :
+    ((a + b) - b) = a := by
+  bv_decide
+
+theorem branch_eq_refl (v : BitVec 64) :
+    (v == v) = true := by
+  simp
 
 end OxrLean.SailRiscv
 """
@@ -283,7 +614,7 @@ def emit_lean4_bundle(mod: TickModule, out_dir: pathlib.Path) -> LeanBundle:
     lakefile = out_dir / "lakefile.toml"
     lakefile.write_text(
         'name = "oxr_lean"\n'
-        'version = "0.7.0"\n'
+        'version = "0.7.1"\n'
         'defaultTargets = ["oxr_leansim"]\n\n'
         '[[lean_lib]]\n'
         'name = "OxrLean"\n\n'
@@ -317,7 +648,6 @@ def emit_lean4_bundle(mod: TickModule, out_dir: pathlib.Path) -> LeanBundle:
     )
     files.append(root_lib)
 
-    # Generic zero-shadow simulator main: reads hex steps or prints init+step summary
     sim_main = out_dir / "SimMain.lean"
     default_in_fields = ", ".join(
         f"{_lean_ident(s.name)} := 0#{s.width}" for s in (*mod.inputs, *mod.undef_inputs)

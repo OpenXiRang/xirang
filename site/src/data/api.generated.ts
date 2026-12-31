@@ -1366,7 +1366,14 @@ export default [
     "pkg": "xirang"
   },
   {
-    "doc": "Minimal pure bitvector AST over finite widths.",
+    "doc": "",
+    "kind": "class",
+    "module": "xirang.core.tick",
+    "name": "MemArray",
+    "pkg": "xirang"
+  },
+  {
+    "doc": "Pure finite-bitwidth and array expression AST.",
     "kind": "class",
     "module": "xirang.core.tick",
     "name": "Expr",
@@ -1384,6 +1391,13 @@ export default [
     "kind": "class",
     "module": "xirang.core.tick",
     "name": "TickModule",
+    "pkg": "xirang"
+  },
+  {
+    "doc": "Execute one cycle of a TickModule purely in Python (returns outputs, next_state, next_mems).",
+    "kind": "function",
+    "module": "xirang.core.tick",
+    "name": "eval_tick_step",
     "pkg": "xirang"
   },
   {
@@ -1744,14 +1758,14 @@ export default [
     "pkg": "xirang"
   },
   {
-    "doc": "Convert Yosys `write_json` RTLIL dict into a single TickModule.",
+    "doc": "Convert Yosys `write_json` RTLIL dict into a closed TickModule (QF_BV / QF_ABV).",
     "kind": "function",
     "module": "xirang.formal.lift",
     "name": "lift_rtlil_json",
     "pkg": "xirang"
   },
   {
-    "doc": "Run Yosys to emit RTLIL JSON and lift into TickIR.",
+    "doc": "Run Yosys to emit RTLIL JSON and lift into TickIR (QF_BV or QF_ABV).",
     "kind": "function",
     "module": "xirang.formal.lift",
     "name": "lift_verilog_to_tickir",
@@ -1765,10 +1779,17 @@ export default [
     "pkg": "xirang"
   },
   {
-    "doc": "Run bounded model checking (BMC) + 1-step induction over TickIR properties.",
+    "doc": "Run bounded model checking (BMC) over TickIR properties via Z3 or Bitwuzla.",
     "kind": "function",
     "module": "xirang.formal.smt",
     "name": "check_properties_z3",
+    "pkg": "xirang"
+  },
+  {
+    "doc": "Unbounded k-induction (base + inductive step with simple-path constraints).",
+    "kind": "function",
+    "module": "xirang.formal.smt",
+    "name": "check_properties_kinduct",
     "pkg": "xirang"
   },
   {
@@ -1779,7 +1800,7 @@ export default [
     "pkg": "xirang"
   },
   {
-    "doc": "XR-FORMAL-005: mutate first TickIR operator in next_state/wires and confirm prover kills it.",
+    "doc": "XR-FORMAL-005: mutate first TickIR operator and confirm prover rejects it.",
     "kind": "function",
     "module": "xirang.formal.smt",
     "name": "run_mutation_kill",

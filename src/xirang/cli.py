@@ -1342,7 +1342,14 @@ def cmd_prove(args) -> int:
                 Property("vld_seen", Expr.var("q", 1), kind="cover", code="XR-FORMAL-004"),
             ],
         )
-        bmc = check_properties_z3(mod, depth=3)
+        eng = getattr(args, "engine", "auto")
+        k_ind = int(getattr(args, "k_induct", 0) or 0)
+        bmc = check_properties_z3(mod, depth=3, engine=eng)
+        if k_ind > 0:
+            from xirang.formal import check_properties_kinduct
+            ki = check_properties_kinduct(mod, k=k_ind, engine=eng)
+            report["kinduct"] = ki
+            ok = ok and bool(ki.get("ok"))
         nv = check_non_vacuity(mod, depth=2)
         mk = run_mutation_kill(mod, depth=3)
         report["tickir_bmc"] = bmc
@@ -1666,6 +1673,8 @@ def main(argv=None) -> int:
     pv_p.add_argument("--top", default=None, help="顶层模块名")
     pv_p.add_argument("--emit-lean", default=None, help="导出 Lean 4 Lake 工程目录")
     pv_p.add_argument("--build-lean", action="store_true", help="导出后执行 lake build 生成 oxr_leansim")
+    pv_p.add_argument("--engine", default="auto", choices=("auto", "bitwuzla", "z3"), help="SMT 求解后端")
+    pv_p.add_argument("--k-induct", type=int, default=0, help="无界 k-归纳深度 (0 表示仅 BMC)")
     pv_p.add_argument("--json", action="store_true", help="输出 JSON 报告")
     pv_p.set_defaults(fn=cmd_prove)
 

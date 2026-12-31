@@ -35,7 +35,7 @@ def _ver() -> str:
     try:
         return pkg_version("xirang")
     except PackageNotFoundError:
-        return "0.7.0"
+        return "0.7.1"
 
 
 def _resolve_ctx(args: argparse.Namespace) -> Ctx:

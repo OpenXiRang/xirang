@@ -60,7 +60,7 @@ def test_cli_help_version_and_error_ux(tmp_path: pathlib.Path) -> None:
     readme = ROOT / "README.md"
     assert readme.is_file() and readme.stat().st_size > 100
 
-    assert "0.7.0" in _run([_bin("xirang"), "-V"], cwd=tmp_path).stdout
+    assert "0.7.1" in _run([_bin("xirang"), "-V"], cwd=tmp_path).stdout
     assert "shoumu" in _run([sys.executable, "-m", "xirang.smu", "--version"], cwd=tmp_path).stdout
     ran_help = _run([_bin("ran"), "--help"], cwd=tmp_path).stdout
     assert "new" in ran_help and "tui" in ran_help and "padring" in ran_help and "abi" in ran_help

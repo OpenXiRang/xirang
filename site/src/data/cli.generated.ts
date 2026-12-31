@@ -491,6 +491,14 @@ export default [
         "help": "导出后执行 lake build 生成 oxr_leansim"
       },
       {
+        "flags": "--engine",
+        "help": "SMT 求解后端"
+      },
+      {
+        "flags": "--k-induct",
+        "help": "无界 k-归纳深度 (0 表示仅 BMC)"
+      },
+      {
         "flags": "--json",
         "help": "输出 JSON 报告"
       }

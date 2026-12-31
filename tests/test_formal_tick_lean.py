@@ -139,3 +139,93 @@ def test_lean4_emit_zero_sorry(tmp_path: pathlib.Path):
     if find_lake():
         built = bundle.build()
         assert built["ok"], built
+
+
+def test_mem_array_and_kinduct():
+    from xirang.core.tick import MemArray, eval_tick_step
+    from xirang.formal import check_properties_kinduct
+
+    # Pure-Python TickIR cycle sim check
+    c = _sample_counter()
+    o0, s1, _ = eval_tick_step(c, {"q": 0}, {}, {"en": 1})
+    assert o0["out"] == 0 and s1["q"] == 1
+    o1, s2, _ = eval_tick_step(c, s1, {}, {"en": 1})
+    assert o1["out"] == 1 and s2["q"] == 2
+
+    # Unbounded k-induction via Bitwuzla (or Z3 fallback) on handshake stability
+    hs = TickModule(
+        name="hs_ki",
+        inputs=[Signal("en", 1, "input"), Signal("rdy", 1, "input")],
+        outputs=[Signal("vld", 1, "output")],
+        states=[Signal("q", 1, "state", init=1)],
+        next_state={
+            "q": Expr.ite(
+                Expr.binary("and", Expr.var("q", 1), Expr.unary("lnot", Expr.var("rdy", 1), 1), 1),
+                Expr.const(1, 1),
+                Expr.var("en", 1),
+            )
+        },
+        output_exprs={"vld": Expr.var("q", 1)},
+        properties=[
+            Property("bp", Expr.binary("eq", Expr.var("rdy", 1), Expr.const(0, 1), 1), kind="assume"),
+            Property("hold", Expr.var("q", 1), kind="assert", code="XR-FORMAL-006"),
+        ],
+    )
+    ki = check_properties_kinduct(hs, k=2, engine="auto")
+    assert ki["ok"], ki
+
+    # QF_ABV memory array lift & Z3 BMC check
+    mem_mod = TickModule(
+        name="rf_mem",
+        inputs=[Signal("we", 1, "input"), Signal("wa", 2, "input"), Signal("wd", 8, "input"), Signal("ra", 2, "input")],
+        outputs=[Signal("rd", 8, "output")],
+        memories=[MemArray("rf", addr_width=2, elem_width=8, depth=4)],
+        next_mem={
+            "rf": Expr.ite(
+                Expr.var("we", 1),
+                Expr.mem_store(Expr.mem_var("rf", 8), Expr.var("wa", 2), Expr.var("wd", 8)),
+                Expr.mem_var("rf", 8),
+            )
+        },
+        output_exprs={"rd": Expr.mem_read("rf", Expr.var("ra", 2), 8)},
+        properties=[
+            Property("we_low", Expr.binary("eq", Expr.var("we", 1), Expr.const(0, 1), 1), kind="assume"),
+            Property("rd_zero", Expr.binary("eq", Expr.mem_read("rf", Expr.var("ra", 2), 8), Expr.const(0, 8), 1), kind="assert"),
+        ],
+    )
+    assert mem_mod.check_well_formed() == []
+    m_res = check_properties_z3(mem_mod, depth=2, engine="auto")
+    assert m_res["ok"], m_res
+
+
+def test_yosys_pmux_signed_and_mem_lift(tmp_path: pathlib.Path):
+    if not find_yosys():
+        return
+    sv = tmp_path / "alu_mem.sv"
+    sv.write_text(
+        """module alu_mem(
+  input logic clk, input logic we, input logic [1:0] wa, input logic [7:0] wd,
+  input logic [1:0] ra, input logic signed [7:0] a, input logic signed [7:0] b,
+  input logic [1:0] sel, output logic [7:0] rd, output logic [7:0] y
+);
+  logic [7:0] mem [0:3];
+  always_ff @(posedge clk) if (we) mem[wa] <= wd;
+  assign rd = mem[ra];
+  always_comb begin
+    case (sel)
+      2'd0: y = a + b;
+      2'd1: y = a >>> b[2:0];
+      2'd2: y = a * b;
+      default: y = (a < b) ? 8'd1 : 8'd0;
+    endcase
+  end
+endmodule
+""",
+        encoding="utf-8",
+    )
+    m_arr = lift_verilog_to_tickir(sv, top="alu_mem", flatten_memories=False)
+    assert m_arr.check_well_formed() == []
+    assert len(m_arr.memories) == 1
+    m_flat = lift_verilog_to_tickir(sv, top="alu_mem", flatten_memories=True)
+    assert m_flat.check_well_formed() == []
+    assert len(m_flat.memories) == 0
