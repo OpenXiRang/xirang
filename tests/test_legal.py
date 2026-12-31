@@ -4,8 +4,8 @@
 """
 import sys
 
-from xirang_core.manifest import Bad
-from xirang_gen.regmap import _rows, legal_at
+from xirang.core.manifest import Bad
+from xirang.gen.regmap import _rows, legal_at
 
 
 def reg(field: dict, **kw) -> dict:

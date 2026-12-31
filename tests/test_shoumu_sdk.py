@@ -7,10 +7,10 @@ import subprocess
 import tarfile
 import xml.etree.ElementTree as ET
 
-from xirang_core.manifest import Pkg
-from xirang_core.model import Instance, Resolved
-from xirang_out.shoumu import render_bundle
-from xirang_out.target import Ctx
+from xirang.core.manifest import Pkg
+from xirang.core.model import Instance, Resolved
+from xirang.out.shoumu import render_bundle
+from xirang.out.target import Ctx
 import yaml
 
 

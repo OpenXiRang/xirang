@@ -3,13 +3,13 @@ import pathlib
 import yaml
 
 from xirang.cli import main as cli_main
-from xirang_core import ext
-from xirang_core.manifest import Pkg
-from xirang_core.resolve import resolve
-from xirang_flow.gate import preflight_solve
-from xirang_gen.check import check_bsv_shadowing, check_driver_maturity
-from xirang_ws.find import load_org_index
-from xirang_ws.supply import audit_org_dag
+from xirang.core import ext
+from xirang.core.manifest import Pkg
+from xirang.core.resolve import resolve
+from xirang.flow.gate import preflight_solve
+from xirang.gen.check import check_bsv_shadowing, check_driver_maturity
+from xirang.ws.find import load_org_index
+from xirang.ws.supply import audit_org_dag
 
 
 def _w(root: pathlib.Path, doc: dict, files: dict[str, str] | None = None) -> pathlib.Path:
@@ -44,7 +44,7 @@ def test_xr_pkg_001_shadowing_positive_and_negative(tmp_path: pathlib.Path):
 
 
 def test_xr_drv_001_planned_driver_rejected(tmp_path: pathlib.Path, monkeypatch):
-    from xirang_core import ext
+    from xirang.core import ext
 
     monkeypatch.setitem(ext.REGISTRY.drivers, "circt", ext.DriverSpec(name="circt", maturity="planned"))
     planned = Pkg(_w(
@@ -156,7 +156,7 @@ def test_audit_org_allows_unchecked_out_foreign_submodules(tmp_path):
     """audit --org 在未拉取上游黑盒子模块时仍能校验组织 DAG，而普通打开继续拦缺文件。"""
     import pytest
     from xirang.cli import main as cli_main
-    from xirang_core.manifest import Bad, Pkg
+    from xirang.core.manifest import Bad, Pkg
 
     core = tmp_path / "fcore"
     core.mkdir()

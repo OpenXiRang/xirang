@@ -6,8 +6,8 @@ import pathlib
 
 import pytest
 
-from xirang_core.manifest import Bad
-from xirang_core.sources import expand
+from xirang.core.manifest import Bad
+from xirang.core.sources import expand
 
 
 def tree(root: pathlib.Path, files: dict):

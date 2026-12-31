@@ -7,7 +7,7 @@ import shutil
 
 import pytest
 
-from xirang_back import sv
+from xirang.back import sv
 
 
 @pytest.mark.skipif(not os.environ.get("CI"), reason="只在 CI 里要求")

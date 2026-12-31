@@ -5,10 +5,10 @@ import tempfile
 import yaml
 
 from xirang.cli import main as cli_main
-from xirang_core.diag import format_diagnostics
-from xirang_ws import find
-from xirang_flow.cache import cache_get, cache_key, cache_put, mem_aware_workers
-from xirang_ws.supply import audit_workspace, dse_search, reprotest, reverse_tree, sync_workspace_offline, vendor_workspace
+from xirang.core.diag import format_diagnostics
+from xirang.ws import find
+from xirang.flow.cache import cache_get, cache_key, cache_put, mem_aware_workers
+from xirang.ws.supply import audit_workspace, dse_search, reprotest, reverse_tree, sync_workspace_offline, vendor_workspace
 
 
 def test_supply_audit_cache_and_cli(capsys):

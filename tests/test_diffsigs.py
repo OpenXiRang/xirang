@@ -15,8 +15,8 @@ import subprocess
 import pytest
 import yaml
 
-from xirang_area import price
-from xirang_core.manifest import Pkg
+from xirang.area import price
+from xirang.core.manifest import Pkg
 
 GIT = ["-c", "user.email=x@y", "-c", "user.name=x",
        "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false"]

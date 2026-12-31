@@ -14,10 +14,10 @@ import pytest
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 from test_foreign import OK, mk  # noqa: E402
 
-from xirang_back import verilog  # noqa: E402
-from xirang_back.sv import _lit  # noqa: E402
-from xirang_core.manifest import Bad, Pkg  # noqa: E402
-from xirang_gen import foreign  # noqa: E402
+from xirang.back import verilog  # noqa: E402
+from xirang.back.sv import _lit  # noqa: E402
+from xirang.core.manifest import Bad, Pkg  # noqa: E402
+from xirang.gen import foreign  # noqa: E402
 
 
 def test_big_values_get_a_base():

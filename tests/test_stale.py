@@ -4,7 +4,7 @@
 """
 from types import SimpleNamespace
 
-from xirang_area import price
+from xirang.area import price
 
 
 def fake(area):

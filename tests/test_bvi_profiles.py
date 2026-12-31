@@ -1,10 +1,10 @@
 import pathlib
 import yaml
 
-from xirang_back.sv import Port
-from xirang_core.manifest import Pkg
-from xirang_core.resolve import resolve
-from xirang_gen import assemble, bvi, wrap
+from xirang.back.sv import Port
+from xirang.core.manifest import Pkg
+from xirang.core.resolve import resolve
+from xirang.gen import assemble, bvi, wrap
 
 
 def test_bvi_profiles_registered_and_generate_apb4():

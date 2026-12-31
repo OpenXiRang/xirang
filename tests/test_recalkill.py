@@ -13,7 +13,7 @@ import sys
 import tempfile
 import time
 
-from xirang_area.recal import _run
+from xirang.area.recal import _run
 
 
 def alive(pid: int) -> bool:

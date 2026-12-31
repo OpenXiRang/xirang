@@ -8,7 +8,7 @@ import subprocess
 import pytest
 
 from xirang.smu import main as smu_main
-from xirang_out.shoumu import (
+from xirang.out.shoumu import (
     DEFAULT_RUST_BACKEND,
     REGISTRY,
     DeviceModel,

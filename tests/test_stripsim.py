@@ -10,7 +10,7 @@
 """
 import pathlib
 
-from xirang_back.verilog import SIM_OFF, SIM_ON, strip_sim
+from xirang.back.verilog import SIM_OFF, SIM_ON, strip_sim
 
 
 def w(d: pathlib.Path, name: str, lines) -> pathlib.Path:

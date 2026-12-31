@@ -13,8 +13,8 @@ import tempfile
 
 import yaml
 
-from xirang_core import diag
-from xirang_core.manifest import Bad, Pkg
+from xirang.core import diag
+from xirang.core.manifest import Bad, Pkg
 
 BASE = {"name": "t", "version": "0.1.0", "spec": "0.1", "kind": "ip", "lang": "bsv",
         "contract": {"version": 1, "ctrl": {"shape": "flat", "aw": 8, "dw": 32}}}

@@ -2,9 +2,9 @@ import pathlib
 import subprocess
 import yaml
 
-from xirang_core import sources
-from xirang_core.lock import make_lock, resolve_deps
-from xirang_core.manifest import Pkg
+from xirang.core import sources
+from xirang.core.lock import make_lock, resolve_deps
+from xirang.core.manifest import Pkg
 
 
 def test_sv_order_topological(tmp_path: pathlib.Path):

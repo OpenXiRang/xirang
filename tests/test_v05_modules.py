@@ -3,17 +3,17 @@ from __future__ import annotations
 
 from xirang.lsp import handle_rpc
 from xirang.tui import BudgetViewModel, TargetBudget
-from xirang_back.dft_gls import ScanAtpgResult, build_scan_replay_tb
-from xirang_back.probe_io import LoopbackSimTransport
-from xirang_core.ams_model import ClockDomainIR, MacroViews, PadSlotIR, PowerDomainIR, SolvedSnapshot
-from xirang_flow.probe import RegField, SymbolicProbe
-from xirang_gen.macro_parity import check_macro_parity
-from xirang_gen.padring_emit import emit_padring_def, emit_padring_sv
-from xirang_out.bsdl_kicad import emit_ballmap_csv, emit_bsdl, emit_kicad_sym
-from xirang_out.sdc_upf import emit_sdc, emit_upf
-from xirang_out.shoumu import EmbassyRsBackend, LinuxDrvBackend, ZephyrDrvBackend, emit_qemu_dev, emit_renode_cs, emit_verilator_dpi
-from xirang_solve.cdc_rdc_power import GraphEdge, check_padring_sso, check_power_isolation, solve_cdc_then_sched, validate_clock_tree
-from xirang_solve.diplomacy_fp import BusSpec, negotiate_xbar
+from xirang.back.dft_gls import ScanAtpgResult, build_scan_replay_tb
+from xirang.back.probe_io import LoopbackSimTransport
+from xirang.core.ams_model import ClockDomainIR, MacroViews, PadSlotIR, PowerDomainIR, SolvedSnapshot
+from xirang.flow.probe import RegField, SymbolicProbe
+from xirang.gen.macro_parity import check_macro_parity
+from xirang.gen.padring_emit import emit_padring_def, emit_padring_sv
+from xirang.out.bsdl_kicad import emit_ballmap_csv, emit_bsdl, emit_kicad_sym
+from xirang.out.sdc_upf import emit_sdc, emit_upf
+from xirang.out.shoumu import EmbassyRsBackend, LinuxDrvBackend, ZephyrDrvBackend, emit_qemu_dev, emit_renode_cs, emit_verilator_dpi
+from xirang.solve.cdc_rdc_power import GraphEdge, check_padring_sso, check_power_isolation, solve_cdc_then_sched, validate_clock_tree
+from xirang.solve.diplomacy_fp import BusSpec, negotiate_xbar
 
 
 def test_macro_views_and_parity() -> None:

@@ -12,7 +12,7 @@ import tempfile
 
 import yaml
 
-from xirang_core.manifest import Bad, Pkg
+from xirang.core.manifest import Bad, Pkg
 
 OK = {
     "name": "extuart", "version": "0.1.0", "spec": "0.1", "kind": "ip",

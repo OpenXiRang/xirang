@@ -5,7 +5,7 @@ import pathlib
 import re
 
 from xirang import smu
-from xirang_out.shoumu import (
+from xirang.out.shoumu import (
     DeviceModel,
     FieldModel,
     IrqModel,
@@ -112,7 +112,7 @@ def test_with_tests_co_emission_all_16_backends(tmp_path: pathlib.Path) -> None:
 
 
 def test_zig_packed_u32_clamps_64bit_fields() -> None:
-    from xirang_out.shoumu import DeviceModel, FieldModel, RegModel, SocModel, get_backend
+    from xirang.out.shoumu import DeviceModel, FieldModel, RegModel, SocModel, get_backend
 
     soc = SocModel(
         name="demo",

@@ -8,20 +8,20 @@ import yaml
 import pytest
 
 from xirang.cli import main as cli_main
-from xirang_area.check import falsify_upper_bound
-from xirang_area.price import price_target
-from xirang_core import ext
-from xirang_core.lock import resolve_deps
-from xirang_core.manifest import Bad, LANGS, Pkg
-from xirang_core.schema import export_schemas
-from xirang_gen.check import check_dip_purity, check_rdl_reset_readback, check_tech_purity
-from xirang_gen.polyglot import emit_abi_header
-from xirang_gen.regmap import generate as gen_regmap
-from xirang_out import importers
-from xirang_out.shoumu import render_bundle
-from xirang_out.target import Ctx
-from xirang_solve.noc import verify_vc_stratification
-from xirang_solve.sched import PortSigma, analyze_comb_loops
+from xirang.area.check import falsify_upper_bound
+from xirang.area.price import price_target
+from xirang.core import ext
+from xirang.core.lock import resolve_deps
+from xirang.core.manifest import Bad, LANGS, Pkg
+from xirang.core.schema import export_schemas
+from xirang.gen.check import check_dip_purity, check_rdl_reset_readback, check_tech_purity
+from xirang.gen.polyglot import emit_abi_header
+from xirang.gen.regmap import generate as gen_regmap
+from xirang.out import importers
+from xirang.out.shoumu import render_bundle
+from xirang.out.target import Ctx
+from xirang.solve.noc import verify_vc_stratification
+from xirang.solve.sched import PortSigma, analyze_comb_loops
 
 
 def _write_pkg(root: pathlib.Path, doc: dict, *, files: dict[str, str] | None = None) -> pathlib.Path:
@@ -37,8 +37,8 @@ def _write_pkg(root: pathlib.Path, doc: dict, *, files: dict[str, str] | None = 
 def test_zero_cycle_structure_dag():
     import test_structure
     edges = test_structure.graph()
-    assert not edges["xirang_core"]
-    assert edges["xirang_solve"] <= {"xirang_core"}
+    assert not edges["core"]
+    assert edges["solve"] <= {"core"}
     assert test_structure.main() == 0
 
 
@@ -118,7 +118,7 @@ def test_xr_sched_003_comb_loop_and_cut_point_mutation(tmp_path: pathlib.Path):
 
     # Prove removing returned cut points eliminates every cycle
     adj = {}
-    from xirang_solve.sched import _normalize_graph
+    from xirang.solve.sched import _normalize_graph
     raw_adj, _ = _normalize_graph(nodes, edges)
     for u, vs in raw_adj.items():
         adj[u] = set(vs)
@@ -278,7 +278,7 @@ def test_shoumu_sdk_and_ecosystem_importers(tmp_path: pathlib.Path):
     assert "price.schema.json" in schemas and "dev_deps" in schemas["ip.schema.json"]["properties"]
 
     # ShouMu SDK bundle check
-    from xirang_core.resolve import resolve
+    from xirang.core.resolve import resolve
     _write_pkg(tmp_path / "uart", {
         "name": "uart", "version": "0.1.0", "spec": "2.0", "kind": "ip",
         "contract": {"version": 1, "ctrl": {"shape": "flat", "aw": 8, "dw": 32}},
@@ -327,8 +327,8 @@ def test_shoumu_sdk_and_ecosystem_importers(tmp_path: pathlib.Path):
 
 
 def test_target_kind_library_driver_and_noprice(tmp_path):
-    from xirang_area.check import noprice
-    from xirang_core.resolve import resolve
+    from xirang.area.check import noprice
+    from xirang.core.resolve import resolve
 
     tdir = _write_pkg(tmp_path / "pdkdemo", {
         "name": "pdkdemo",
@@ -355,9 +355,9 @@ def test_target_kind_library_driver_and_noprice(tmp_path):
 
 def test_annotate_workspace_target_price(tmp_path):
     import yaml
-    from xirang_core.manifest import Pkg
-    from xirang_core.model import Instance, Resolved
-    from xirang_area.price import annotate
+    from xirang.core.manifest import Pkg
+    from xirang.core.model import Instance, Resolved
+    from xirang.area.price import annotate
 
     tgt = tmp_path / "pdkics55"
     (tgt / "price").mkdir(parents=True)
@@ -389,8 +389,8 @@ def test_annotate_workspace_target_price(tmp_path):
 
 
 def test_sched_comb_loop_and_noc_vc_negative():
-    from xirang_solve.noc import verify_vc_stratification
-    from xirang_solve.sched import analyze_comb_loops
+    from xirang.solve.noc import verify_vc_stratification
+    from xirang.solve.sched import analyze_comb_loops
 
     # Positive acyclic graph passes XR-SCHED-003
     ok_rep = analyze_comb_loops(
@@ -425,13 +425,13 @@ def test_sched_comb_loop_and_noc_vc_negative():
 
 
 def test_polyglot_drivers_and_dangling_foreign_inputs(tmp_path, monkeypatch):
-    from xirang_back.polyglot_drivers import POLYGLOT_DRIVERS
-    from xirang_back.sv import Port
-    from xirang_back.tools import ToolError
-    from xirang_core import ext
-    from xirang_gen.check import check_driver_maturity
-    from xirang_gen.foreign import check_dangling_inputs
-    from xirang_gen.polyglot import emit_abi_header
+    from xirang.back.polyglot_drivers import POLYGLOT_DRIVERS
+    from xirang.back.sv import Port
+    from xirang.back.tools import ToolError
+    from xirang.core import ext
+    from xirang.gen.check import check_driver_maturity
+    from xirang.gen.foreign import check_dangling_inputs
+    from xirang.gen.polyglot import emit_abi_header
 
     # All 4 previously planned drivers are now registered as integrated with build_fn
     for drv in POLYGLOT_DRIVERS:
@@ -475,8 +475,8 @@ def test_polyglot_drivers_and_dangling_foreign_inputs(tmp_path, monkeypatch):
 
 
 def test_l5_subsystem_flatten_assemble(tmp_path):
-    from xirang_core.model import Instance, Resolved
-    from xirang_gen.assemble import assemble
+    from xirang.core.model import Instance, Resolved
+    from xirang.gen.assemble import assemble
 
     uart = _write_pkg(tmp_path / "uart", {
         "name": "uart", "version": "0.1.0", "spec": "2.0", "kind": "ip", "layer": "L4",

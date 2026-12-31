@@ -7,9 +7,9 @@
 """
 from types import SimpleNamespace
 
-from xirang_area import price
-from xirang_core import lock
-from xirang_core.model import Resolved
+from xirang.area import price
+from xirang.core import lock
+from xirang.core.model import Resolved
 
 
 def lib(base):

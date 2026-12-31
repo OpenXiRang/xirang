@@ -1,8 +1,8 @@
 """Tests for multi-protocol coherent Diplomacy negotiation and BSV fabric synthesis."""
 from __future__ import annotations
 
-from xirang_solve.coherent_fabric import emit_fabric_bsv, negotiate_coherent_fabric
-from xirang_solve.diplomacy_fp import BusSpec, synthesize_adapter
+from xirang.solve.coherent_fabric import emit_fabric_bsv, negotiate_coherent_fabric
+from xirang.solve.diplomacy_fp import BusSpec, synthesize_adapter
 
 
 def test_acelite_to_coh_and_qos_adapter():
@@ -39,9 +39,9 @@ def test_negotiate_coherent_fabric_and_emit_bsv():
 
 def test_assemble_emits_coherent_fabric(tmp_path):
     import yaml
-    from xirang_core.resolve import resolve
-    from xirang_flow.coherent_build import assemble_coherent_bundle
-    from xirang_ws import find
+    from xirang.core.resolve import resolve
+    from xirang.flow.coherent_build import assemble_coherent_bundle
+    from xirang.ws import find
 
     for name, ip in [
         ("c0", {

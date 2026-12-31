@@ -10,7 +10,7 @@
 """
 import sys
 
-from xirang_area.recal import grid, plan
+from xirang.area.recal import grid, plan
 
 RANGE = {"default": 8, "range": [1, 64]}
 CHOICE = {"type": "choice", "values": [1, 2, 4, 8], "default": 1}

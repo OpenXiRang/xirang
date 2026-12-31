@@ -1,7 +1,7 @@
 import pathlib
 
-from xirang_core import sources
-from xirang_core.when import eq_val, match_val, match_when
+from xirang.core import sources
+from xirang.core.when import eq_val, match_val, match_when
 
 
 def test_strict_bool_vs_int():

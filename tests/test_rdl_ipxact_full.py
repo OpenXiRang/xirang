@@ -4,10 +4,10 @@ import tempfile
 import xml.etree.ElementTree as ET
 import yaml
 
-from xirang_core.resolve import resolve
-from xirang_ws import find
-import xirang_out.export  # noqa: F401
-from xirang_out.target import Ctx, pick
+from xirang.core.resolve import resolve
+from xirang.ws import find
+import xirang.out.export  # noqa: F401
+from xirang.out.target import Ctx, pick
 
 
 def _make_rich_ip(d: pathlib.Path):
@@ -96,7 +96,7 @@ def test_rdl_and_ipxact_2022_2014_roundtrip():
 
 
         # Reverse import check
-        from xirang_out.importers import import_ipxact, import_rdl
+        from xirang.out.importers import import_ipxact, import_rdl
         rdl_f = pathlib.Path(td) / "out.rdl"
         rdl_f.write_text(rdl_txt, encoding="utf-8")
         imported_rdl = import_rdl(rdl_f)

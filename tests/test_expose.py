@@ -11,8 +11,8 @@ import pathlib
 
 import yaml
 
-from xirang_core.manifest import Pkg
-from xirang_gen import foreign
+from xirang.core.manifest import Pkg
+from xirang.gen import foreign
 
 
 class V:

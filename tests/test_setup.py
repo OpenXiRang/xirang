@@ -13,7 +13,7 @@ import pathlib
 import pytest
 import yaml
 
-from xirang_core.manifest import Bad, Pkg
+from xirang.core.manifest import Bad, Pkg
 
 
 def mk(root: pathlib.Path, *, setup=None, tasks=None, make_it=False) -> Pkg:
@@ -45,7 +45,7 @@ def mk(root: pathlib.Path, *, setup=None, tasks=None, make_it=False) -> Pkg:
 
 def test_a_missing_generated_file_points_at_the_task(tmp_path):
     """清单要读得了，setup 才跑得起来；要文件的时候再指到那条任务。"""
-    from xirang_gen import foreign
+    from xirang.gen import foreign
     pk = mk(tmp_path, setup="verilog", tasks={"verilog": "./mill ventus.run"})
     with pytest.raises(Bad) as e:
         foreign.files(pk)

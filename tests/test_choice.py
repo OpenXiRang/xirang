@@ -11,8 +11,8 @@
 import sys
 from types import SimpleNamespace
 
-from xirang_core.manifest import Bad
-from xirang_gen.regmap import bsv
+from xirang.core.manifest import Bad
+from xirang.gen.regmap import bsv
 
 LINES = {"name": "fmt", "offset": 0, "feature": {"lines": [2, 4, 8]},
          "fields": [{"name": "val", "width": 4, "sw": "rw", "hw": "r", "reset": 0}]}

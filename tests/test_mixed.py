@@ -7,7 +7,7 @@ import re
 import shutil
 
 import pytest
-from xirang_back.verilog import elaborate, script
+from xirang.back.verilog import elaborate, script
 
 TOP = """module top (input logic clk, input logic d, output logic q);
   leaf u (.clk(clk), .d(d), .q(q));

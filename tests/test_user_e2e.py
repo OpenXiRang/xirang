@@ -60,11 +60,11 @@ def test_cli_help_version_and_error_ux(tmp_path: pathlib.Path) -> None:
     readme = ROOT / "README.md"
     assert readme.is_file() and readme.stat().st_size > 100
 
-    assert "0.6.0" in _run([_bin("xirang"), "-V"], cwd=tmp_path).stdout
-    assert "0.6.0" in _run([_bin("shoumu"), "--version"], cwd=tmp_path).stdout
+    assert "0.7.0" in _run([_bin("xirang"), "-V"], cwd=tmp_path).stdout
+    assert "shoumu" in _run([sys.executable, "-m", "xirang.smu", "--version"], cwd=tmp_path).stdout
     ran_help = _run([_bin("ran"), "--help"], cwd=tmp_path).stdout
     assert "new" in ran_help and "tui" in ran_help and "padring" in ran_help and "abi" in ran_help
-    smu_help = _run([_bin("smu"), "--help"], cwd=tmp_path).stdout
+    smu_help = _run([sys.executable, "-m", "xirang.smu", "--help"], cwd=tmp_path).stdout
     assert "backends" in smu_help and "convert" in smu_help and "gen" in smu_help and "probe" in smu_help
 
     bad_cmd = _run([_bin("ran"), "non_existent_subcmd"], cwd=tmp_path, check=False)
@@ -147,8 +147,8 @@ def test_ran_new_to_padring_and_tui_user_flow(tmp_path: pathlib.Path) -> None:
 
 
 def test_smu_sdk_convert_compile_gen_and_probe(tmp_path: pathlib.Path) -> None:
-    smu = _bin("smu")
-    bk_lines = [ln for ln in _run([smu, "backends"], cwd=tmp_path).stdout.splitlines() if ln.strip()]
+    smu_cmd = [sys.executable, "-m", "xirang.smu"]
+    bk_lines = [ln for ln in _run([*smu_cmd, "backends"], cwd=tmp_path).stdout.splitlines() if ln.strip()]
     assert len(bk_lines) == 16
     assert any("tock-registers" in ln and "[default rust]" in ln for ln in bk_lines)
 
@@ -189,10 +189,10 @@ def test_smu_sdk_convert_compile_gen_and_probe(tmp_path: pathlib.Path) -> None:
     cpp_hdr = out_dir / "uart_cpp.hpp"
     dts_file = out_dir / "demo.dts"
 
-    _run([smu, "convert", str(svd), "-b", "tock-registers", "--with-tests", "-o", str(tock_rs)], cwd=tmp_path)
-    _run([smu, "convert", str(svd), "-b", "c-struct", "--with-tests", "-o", str(c_hdr)], cwd=tmp_path)
-    _run([smu, "convert", str(svd), "-b", "cpp-constexpr", "--with-tests", "-o", str(cpp_hdr)], cwd=tmp_path)
-    _run([smu, "convert", str(svd), "-b", "dts", "-o", str(dts_file)], cwd=tmp_path)
+    _run([*smu_cmd, "convert", str(svd), "-b", "tock-registers", "--with-tests", "-o", str(tock_rs)], cwd=tmp_path)
+    _run([*smu_cmd, "convert", str(svd), "-b", "c-struct", "--with-tests", "-o", str(c_hdr)], cwd=tmp_path)
+    _run([*smu_cmd, "convert", str(svd), "-b", "cpp-constexpr", "--with-tests", "-o", str(cpp_hdr)], cwd=tmp_path)
+    _run([*smu_cmd, "convert", str(svd), "-b", "dts", "-o", str(dts_file)], cwd=tmp_path)
 
     assert "register_bitfields" in tock_rs.read_text(encoding="utf-8")
 
@@ -214,14 +214,14 @@ def test_smu_sdk_convert_compile_gen_and_probe(tmp_path: pathlib.Path) -> None:
 
     for target in ("embassy-rs", "linux-drv", "zephyr-drv", "qemu-dev", "renode-cs", "verilator-dpi"):
         tgt_dir = tmp_path / f"gen_{target}"
-        _run([smu, "gen", "--target", target, "--name", "DemoUart", "--with-tests", "-o", str(tgt_dir)], cwd=tmp_path)
+        _run([*smu_cmd, "gen", "--target", target, "--name", "DemoUart", "--with-tests", "-o", str(tgt_dir)], cwd=tmp_path)
         assert any(p.stat().st_size > 0 for p in tgt_dir.iterdir())
 
-    assert "uart0.ctrl" in _run([smu, "probe", "dump"], cwd=tmp_path).stdout
-    assert "uart0.ctrl = 0x" in _run([smu, "probe", "read", "uart0.ctrl"], cwd=tmp_path).stdout
-    assert "0x00000000" in _run([smu, "probe", "write", "uart0.ctrl.en=0"], cwd=tmp_path).stdout
-    assert "ber_upper_bound" in _run([smu, "probe", "ber", "--bits", "100000"], cwd=tmp_path).stdout
-    assert "PASS" in _run([smu, "probe", "mbist"], cwd=tmp_path).stdout
+    assert "uart0.ctrl" in _run([*smu_cmd, "probe", "dump"], cwd=tmp_path).stdout
+    assert "uart0.ctrl = 0x" in _run([*smu_cmd, "probe", "read", "uart0.ctrl"], cwd=tmp_path).stdout
+    assert "0x00000000" in _run([*smu_cmd, "probe", "write", "uart0.ctrl.en=0"], cwd=tmp_path).stdout
+    assert "ber_upper_bound" in _run([*smu_cmd, "probe", "ber", "--bits", "100000"], cwd=tmp_path).stdout
+    assert "PASS" in _run([*smu_cmd, "probe", "mbist"], cwd=tmp_path).stdout
 
 
 def test_xirang_lsp_stdio_session(tmp_path: pathlib.Path) -> None:

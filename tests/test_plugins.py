@@ -2,10 +2,10 @@ import pathlib
 import pytest
 
 from xirang.cli import main
-from xirang_core import ext
-from xirang_core.manifest import Bad, Pkg
-from xirang_core.model import Candidate, Instance, Resolved, Value
-from xirang_out.target import Target
+from xirang.core import ext
+from xirang.core.manifest import Bad, Pkg
+from xirang.core.model import Candidate, Instance, Resolved, Value
+from xirang.out.target import Target
 
 
 def _ip(root: pathlib.Path, name: str, extra: str = "") -> pathlib.Path:
@@ -64,8 +64,8 @@ def test_cli_plugin_exporter_hook_and_doctor(tmp_path: pathlib.Path, capsys):
     marker = tmp_path / "hook_ran.txt"
     plugin_file = tmp_path / "my_plugin.py"
     plugin_file.write_text(
-        "from xirang_core import ext\n"
-        "from xirang_out.target import Target\n"
+        "from xirang.core import ext\n"
+        "from xirang.out.target import Target\n"
         "PLUGIN_NAME = 'demo-plugin'\n"
         "def register(reg):\n"
         "    reg.register_exporter(Target('custom-txt', '.ctxt', 'custom', "

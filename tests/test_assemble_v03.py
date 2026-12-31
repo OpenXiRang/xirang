@@ -2,11 +2,11 @@ import pathlib
 import pytest
 import yaml
 
-from xirang_back.sv import Port
-from xirang_core.manifest import Bad, Pkg
-from xirang_core.resolve import resolve
-from xirang_gen.assemble import assemble_bundle
-from xirang_gen.wrap import wrap
+from xirang.back.sv import Port
+from xirang.core.manifest import Bad, Pkg
+from xirang.core.resolve import resolve
+from xirang.gen.assemble import assemble_bundle
+from xirang.gen.wrap import wrap
 
 
 def _write_pkg(root: pathlib.Path, name: str, ip: dict, regmap: dict | None = None):

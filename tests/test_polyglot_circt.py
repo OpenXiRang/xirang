@@ -4,7 +4,7 @@ import shutil
 import subprocess
 
 import pytest
-from xirang_back.polyglot_drivers import CirctDriver
+from xirang.back.polyglot_drivers import CirctDriver
 
 
 def _find_firtool() -> str | None:

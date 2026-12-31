@@ -11,9 +11,9 @@ import pathlib
 import pytest
 import yaml
 
-from xirang_core.manifest import Bad, Pkg
-from xirang_core.matrix import points
-from xirang_core.resolve import resolve
+from xirang.core.manifest import Bad, Pkg
+from xirang.core.matrix import points
+from xirang.core.resolve import resolve
 
 BASE = {"version": "0.1.0", "spec": "0.1", "kind": "ip", "lang": "bsv",
         "contract": {"version": 1, "ctrl": {"shape": "flat", "aw": 8, "dw": 32}}}
@@ -89,7 +89,7 @@ def test_dotted_keys_that_miss_an_instance_are_errors(tmp_path):
 
 
 def test_long_labels_are_capped_but_stay_distinct():
-    from xirang_core.matrix import LABEL_CAP, label
+    from xirang.core.matrix import LABEL_CAP, label
     a = {f"knob{i:02d}": True for i in range(31)}
     b = {**a, "knob30": False}
     assert len(label(a)) <= LABEL_CAP and len(label(b)) <= LABEL_CAP, "三十一个旋钮的上界当目录名超过 255 字节"

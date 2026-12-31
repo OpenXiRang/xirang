@@ -24,9 +24,9 @@ jobs:
       - name: 模板跟到 xrskel 的最新
         id: skel
         run: |
-          before=$(git rev-parse HEAD:packages/xirang/src/xirang/skel)
-          git submodule update --remote packages/xirang/src/xirang/skel
-          after=$(git -C packages/xirang/src/xirang/skel rev-parse HEAD)
+          before=$(git rev-parse HEAD:src/xirang/skel)
+          git submodule update --remote src/xirang/skel
+          after=$(git -C src/xirang/skel rev-parse HEAD)
           echo "before=$before" >> "$GITHUB_OUTPUT"
           echo "after=$after"   >> "$GITHUB_OUTPUT"
           if [ "$before" != "$after" ]; then
@@ -38,14 +38,14 @@ jobs:
           fi
 
       - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
-      - run: uv sync --all-packages
+      - run: uv sync
 
       # 必绿再发。指针动了却没跑测试，等于把没验过的模板发出去。
       - run: uv run pytest -q
       - run: uv run ruff check .
 
       - name: 建 wheel
-        run: uv build --all-packages
+        run: uv build
 
       - name: wheel 里真的有模板吗
         run: |
@@ -61,7 +61,7 @@ jobs:
           git config user.name  "xirang-bot"
           git config user.email "xirang-bot@users.noreply.github.com"
           if [ "${{ steps.skel.outputs.moved }}" = "yes" ]; then
-            git add packages/xirang/src/xirang/skel
+            git add src/xirang/skel
             git commit -m "chore(skel): follow xrskel main for the release."
             git push
           fi

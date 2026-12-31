@@ -6,8 +6,8 @@
 """
 import sys
 
-from xirang_core.manifest import Bad
-from xirang_area.recal import grid, lift, plan
+from xirang.core.manifest import Bad
+from xirang.area.recal import grid, lift, plan
 
 # 照 wdt 的形状：一个参数（默认在量程上端）、一个 bool 特性
 WDT = {

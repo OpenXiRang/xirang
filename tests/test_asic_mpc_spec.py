@@ -1,7 +1,7 @@
 import json
 import pathlib
 
-from xirang_gen import frame
+from xirang.gen import frame
 
 
 def test_parse_def_geometry_and_spec_table(tmp_path: pathlib.Path) -> None:

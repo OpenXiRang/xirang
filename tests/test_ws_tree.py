@@ -4,9 +4,9 @@ import pytest
 import yaml
 
 from xirang.cli import main as cli_main
-from xirang_core.manifest import Bad
-from xirang_core.resolve import resolve
-from xirang_ws import find, manifest as wsman
+from xirang.core.manifest import Bad
+from xirang.core.resolve import resolve
+from xirang.ws import find, manifest as wsman
 
 
 def _mk_ip(root: pathlib.Path, name: str, val: int = 8):

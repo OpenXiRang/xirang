@@ -1,4 +1,4 @@
-from xirang_back.asic import dangling_inputs
+from xirang.back.asic import dangling_inputs
 
 
 def test_dangling_inputs_detects_empty_and_missing():

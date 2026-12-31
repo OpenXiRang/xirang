@@ -1,6 +1,6 @@
 from types import SimpleNamespace
 
-from xirang_solve.capability import check_capabilities
+from xirang.solve.capability import check_capabilities
 
 
 class _DummyRes:

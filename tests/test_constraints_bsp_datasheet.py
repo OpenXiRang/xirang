@@ -3,12 +3,12 @@ import pathlib
 import tempfile
 import yaml
 
-from xirang_core.resolve import resolve
-from xirang_ws import find
-import xirang_out.export  # noqa: F401
-from xirang_out.hw import pinout_freeze
-from xirang_out.shoumu import render_bundle, render_datasheet, render_ld
-from xirang_out.target import Ctx, pick
+from xirang.core.resolve import resolve
+from xirang.ws import find
+import xirang.out.export  # noqa: F401
+from xirang.out.hw import pinout_freeze
+from xirang.out.shoumu import render_bundle, render_datasheet, render_ld
+from xirang.out.target import Ctx, pick
 
 
 def test_constraints_bsp_datasheet_and_pinout_freeze():

@@ -2,9 +2,9 @@ import pathlib
 import pytest
 import yaml
 
-from xirang_core.manifest import Bad, Pkg
-from xirang_core.resolve import resolve
-from xirang_gen.segments import validate_segments
+from xirang.core.manifest import Bad, Pkg
+from xirang.core.resolve import resolve
+from xirang.gen.segments import validate_segments
 
 
 def _make_soc(tmp_path: pathlib.Path, segments: dict, links: list) -> tuple[Pkg, dict]:

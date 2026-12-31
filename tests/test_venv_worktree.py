@@ -5,7 +5,7 @@ import sys
 import yaml
 
 from xirang.cli import main as cli_main
-from xirang_ws import env as wsenv
+from xirang.ws import env as wsenv
 
 
 def _git(repo: pathlib.Path, *args: str) -> str:

@@ -7,7 +7,7 @@
 """
 import sys
 
-from xirang_flow.matrix import CHECKS, route
+from xirang.flow.matrix import CHECKS, route
 
 FOUND = [("XR-AREA-006", "没有价目表"),
          ("XR-AREA-003", "价目表没提到 lines"),

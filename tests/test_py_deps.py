@@ -1,64 +1,68 @@
-"""XR-PY-001: xirang 九包 pyproject.toml 声明与 AST 跨包 import 双向闭锁检查。"""
+"""XR-PY-001: single-package xirang subpackage AST layering and zero legacy xirang-* deps."""
 import ast
 import graphlib
 import pathlib
 import tomllib
 
-PACKAGES_DIR = pathlib.Path(__file__).resolve().parent.parent / "packages"
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+SRC_ROOT = ROOT / "src" / "xirang"
 
-PKG_LEVELS: dict[str, int] = {
-    "xirang-core": 0,
-    "xirang-back": 0,
-    "xirang-solve": 1,
-    "xirang-gen": 1,
-    "xirang-area": 2,
-    "xirang-out": 2,
-    "xirang-ws": 3,
-    "xirang-flow": 3,
+SUBPKG_LEVELS: dict[str, int] = {
+    "core": 0,
+    "back": 0,
+    "solve": 1,
+    "gen": 1,
+    "formal": 1,
+    "area": 2,
+    "out": 2,
+    "ws": 3,
+    "flow": 3,
     "xirang": 4,
 }
 
 
-def _ast_internal_imports(pkg_dir: pathlib.Path) -> set[str]:
-    own = pkg_dir.name.replace("-", "_")
+def _ast_subpkg_deps(sub_dir: pathlib.Path, own: str) -> set[str]:
     found: set[str] = set()
-    for py_file in (pkg_dir / "src").rglob("*.py"):
+    files = sub_dir.rglob("*.py") if own != "xirang" else sub_dir.glob("*.py")
+    for py_file in files:
+        if "skel" in py_file.parts:
+            continue
         tree = ast.parse(py_file.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
                 for alias in node.names:
-                    top = alias.name.split(".")[0]
-                    if top.startswith("xirang") and top != own:
-                        found.add(top.replace("_", "-"))
+                    parts = alias.name.split(".")
+                    if parts[0] == "xirang":
+                        tgt = parts[1] if len(parts) > 1 and parts[1] in SUBPKG_LEVELS else "xirang"
+                        if tgt != own:
+                            found.add(tgt)
             elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
-                top = node.module.split(".")[0]
-                if top.startswith("xirang") and top != own:
-                    found.add(top.replace("_", "-"))
+                parts = node.module.split(".")
+                if parts[0] == "xirang":
+                    tgt = parts[1] if len(parts) > 1 and parts[1] in SUBPKG_LEVELS else "xirang"
+                    if tgt != own:
+                        found.add(tgt)
     return found
 
 
-def _pyproject_internal_deps(pkg_dir: pathlib.Path) -> set[str]:
-    doc = tomllib.loads((pkg_dir / "pyproject.toml").read_text(encoding="utf-8"))
-    raw = doc.get("project", {}).get("dependencies", [])
-    return {
-        dep.split(">=")[0].split("==")[0].split("<")[0].strip()
-        for dep in raw
-        if dep.strip().startswith("xirang")
-    }
-
-
-def test_xr_py_001_pyproject_matches_ast_and_levels():
-    pkg_dirs = {p.name: p for p in sorted(PACKAGES_DIR.iterdir()) if (p / "pyproject.toml").is_file()}
-    assert set(pkg_dirs) == set(PKG_LEVELS)
+def test_xr_py_001_single_wheel_and_levels():
+    doc = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    deps = doc.get("project", {}).get("dependencies", [])
+    assert not any(d.strip().startswith("xirang-") for d in deps), f"legacy xirang-* dep found: {deps}"
+    scripts = doc.get("project", {}).get("scripts", {})
+    assert "smu" not in scripts and "shoumu" not in scripts
 
     edges: dict[str, set[str]] = {}
-    for name, pdir in pkg_dirs.items():
-        declared = _pyproject_internal_deps(pdir)
-        actual = _ast_internal_imports(pdir)
-        assert declared == actual, f"XR-PY-001 {name}: pyproject={sorted(declared)} != ast={sorted(actual)}"
-        for dep in declared:
-            assert PKG_LEVELS[dep] < PKG_LEVELS[name], f"level violation: {name} -> {dep}"
-        edges[name] = declared
+    for name in SUBPKG_LEVELS:
+        if name == "xirang":
+            actual = _ast_subpkg_deps(SRC_ROOT, "xirang")
+        elif (SRC_ROOT / name).is_dir():
+            actual = _ast_subpkg_deps(SRC_ROOT / name, name)
+        else:
+            continue
+        for dep in actual:
+            assert SUBPKG_LEVELS[dep] < SUBPKG_LEVELS[name], f"level violation: {name} -> {dep}"
+        edges[name] = actual
 
     order = list(graphlib.TopologicalSorter(edges).static_order())
-    assert len(order) == 9
+    assert len(order) >= 9

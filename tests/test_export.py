@@ -18,8 +18,8 @@ import yaml
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]
                        / "packages/xirang-out/src"))
 
-from xirang_out import rdl as rdlmod      # noqa: E402
-from xirang_out.regview import Reg        # noqa: E402
+from xirang.out import rdl as rdlmod      # noqa: E402
+from xirang.out.regview import Reg        # noqa: E402
 
 systemrdl = pytest.importorskip("systemrdl")
 
@@ -64,7 +64,7 @@ def test_unescaped_keyword_would_fail():
 
 def test_reset_is_masked_to_width():
     """-1 是「全一」的写法。不按位宽取模就会被读成 2^64-1——spi 撞的就是这个。"""
-    from xirang_out.regview import read
+    from xirang.out.regview import read
 
     class P:
         ip = {"contract": {"ctrl": {"shape": "flat", "aw": 8, "dw": 32}}}
@@ -84,7 +84,7 @@ def test_reset_is_masked_to_width():
 
 def test_shape_none_is_not_exported():
     """CSR 空间不是内存映射：hart 的偏移是 CSR 号，当地址会重叠。"""
-    from xirang_out.regview import read
+    from xirang.out.regview import read
 
     class P:
         ip = {"contract": {"ctrl": {"shape": "none"}}}

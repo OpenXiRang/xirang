@@ -5,13 +5,13 @@ import pytest
 import yaml
 
 from xirang.cli import main as cli_main
-from xirang_core.lock import make_lock, resolve_deps, verify_lock
-from xirang_core.manifest import Bad, Pkg
-from xirang_core.resolve import resolve
-from xirang_gen.wrap import wrap
-from xirang_out import kconf
-from xirang_out.export import to_kconfig
-from xirang_ws import find
+from xirang.core.lock import make_lock, resolve_deps, verify_lock
+from xirang.core.manifest import Bad, Pkg
+from xirang.core.resolve import resolve
+from xirang.gen.wrap import wrap
+from xirang.out import kconf
+from xirang.out.export import to_kconfig
+from xirang.ws import find
 
 
 def _git(repo: pathlib.Path, *args: str) -> str:

@@ -12,8 +12,8 @@ import subprocess
 import pytest
 import yaml
 
-from xirang_core.lock import locate, resolve_deps
-from xirang_core.manifest import Bad, Pkg
+from xirang.core.lock import locate, resolve_deps
+from xirang.core.manifest import Bad, Pkg
 
 
 def mk(root: pathlib.Path, name: str, deps=None) -> Pkg:

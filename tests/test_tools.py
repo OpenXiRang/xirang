@@ -13,11 +13,11 @@ import pathlib
 import sys
 from types import SimpleNamespace
 
-from xirang_back import tools
-from xirang_back.iv import _short
-from xirang_back.verilog import script
-from xirang_core.manifest import Bad
-from xirang_gen.foreign import _camel, bake
+from xirang.back import tools
+from xirang.back.iv import _short
+from xirang.back.verilog import script
+from xirang.core.manifest import Bad
+from xirang.gen.foreign import _camel, bake
 
 
 def val(v):

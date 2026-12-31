@@ -10,7 +10,7 @@
 import sys
 from types import SimpleNamespace
 
-from xirang_gen.regmap import bsv
+from xirang.gen.regmap import bsv
 
 F = {"name": "val", "sw": "w", "hw": "na", "swmod": True, "wrdata": True, "reset": 0}
 HI = {"name": "hi", "bits": "15:8", "sw": "rw", "hw": "r", "reset": 0}

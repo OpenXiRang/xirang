@@ -10,7 +10,7 @@ volatile 字段落在 mkDWire 上，值由硬件的 `_in` 每拍驱动。原来�
 import sys
 from types import SimpleNamespace
 
-from xirang_gen.regmap import bsv
+from xirang.gen.regmap import bsv
 
 VOL = {"name": "val", "bits": "31:0", "sw": "rw", "hw": "w", "volatile": True,
        "swacc": True, "swmod": True, "wrdata": True}

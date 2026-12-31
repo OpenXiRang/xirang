@@ -1,39 +1,54 @@
-"""解耦是有判据的：包级与模块级依赖图均必须无环，核心必须在底，命令行不许被任何人依赖。
-
-写成脚本，结构才不会随时间烂掉。`uv run python tests/test_structure.py`
-"""
+"""Subpackage and module dependency graphs must remain acyclic with strict layering."""
 import ast
 import graphlib
 import pathlib
-import re
 import sys
-from collections import defaultdict
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent / "packages"
-IMPORT = re.compile(r"^\s*(?:from|import)\s+(xirang[a-z_]*)", re.M)
+SRC_ROOT = pathlib.Path(__file__).resolve().parent.parent / "src" / "xirang"
+SUBPKGS = ("core", "back", "solve", "gen", "formal", "area", "out", "ws", "flow")
+
+
+def _subpkg_of(rel: pathlib.Path) -> str:
+    parts = rel.parts
+    if len(parts) >= 2 and parts[0] in SUBPKGS:
+        return parts[0]
+    return "xirang"
 
 
 def graph() -> dict[str, set[str]]:
-    edges: dict[str, set[str]] = defaultdict(set)
-    for d in sorted(p for p in ROOT.iterdir() if (p / "src").is_dir()):
-        own = d.name.replace("-", "_")
-        edges.setdefault(own, set())
-        for f in (d / "src").rglob("*.py"):
-            for m in IMPORT.finditer(f.read_text(encoding="utf-8")):
-                if m.group(1) != own:
-                    edges[own].add(m.group(1))
-    return edges
+    edges: dict[str, set[str]] = {p: set() for p in SUBPKGS}
+    edges["xirang"] = set()
+    for f in sorted(SRC_ROOT.rglob("*.py")):
+        if "skel" in f.parts:
+            continue
+        rel = f.relative_to(SRC_ROOT)
+        own = _subpkg_of(rel)
+        tree = ast.parse(f.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            target = None
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    parts = alias.name.split(".")
+                    if parts[0] == "xirang":
+                        target = parts[1] if len(parts) > 1 and parts[1] in SUBPKGS else "xirang"
+                        if target != own:
+                            edges[own].add(target)
+            elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                parts = node.module.split(".")
+                if parts[0] == "xirang":
+                    target = parts[1] if len(parts) > 1 and parts[1] in SUBPKGS else "xirang"
+                    if target != own:
+                        edges[own].add(target)
+    return {k: v for k, v in edges.items() if (SRC_ROOT / k).is_dir() or k == "xirang"}
 
 
 def module_graph() -> dict[str, set[str]]:
     mods: dict[str, pathlib.Path] = {}
-    for pkg in sorted(ROOT.iterdir()):
-        src = pkg / "src"
-        if not src.is_dir():
+    for f in sorted(SRC_ROOT.rglob("*.py")):
+        if "skel" in f.parts:
             continue
-        for f in src.rglob("*.py"):
-            mod = f.relative_to(src).with_suffix("").as_posix().replace("/", ".")
-            mods[mod] = f
+        mod = "xirang." + f.relative_to(SRC_ROOT).with_suffix("").as_posix().replace("/", ".")
+        mods[mod] = f
     adj: dict[str, set[str]] = {m: set() for m in mods}
     for m, f in mods.items():
         tree = ast.parse(f.read_text(encoding="utf-8"))
@@ -65,29 +80,30 @@ def main() -> int:
     try:
         order = list(graphlib.TopologicalSorter(edges).static_order())
     except graphlib.CycleError as e:
-        print(f"包级依赖图有环：{e}")
+        print(f"subpackage cycle: {e}")
         return 1
 
     try:
         list(graphlib.TopologicalSorter(mods).static_order())
     except graphlib.CycleError as e:
-        print(f"模块级依赖图有环：{e}")
+        print(f"module cycle: {e}")
         return 1
 
-    if edges["xirang_core"]:
-        bad.append(f"core 依赖了 {sorted(edges['xirang_core'])}——它该在最底下")
-    if edges.get("xirang_solve", set()) - {"xirang_core"}:
-        bad.append(f"solve 只能依赖 core，实际依赖了 {sorted(edges['xirang_solve'])}")
+    if edges.get("core"):
+        bad.append(f"core depends on {sorted(edges['core'])}")
+    if edges.get("solve", set()) - {"core"}:
+        bad.append(f"solve may only depend on core, got {sorted(edges['solve'])}")
     if users := [n for n, deps in edges.items() if "xirang" in deps]:
-        bad.append(f"{users} 依赖了命令行——命令行只该被人用，不该被包用")
-    if edges["xirang_back"]:
-        bad.append(f"back 依赖了 {sorted(edges['xirang_back'])}——"
-                   f"它只驱动外部工具，不认识我们的数据模型")
+        bad.append(f"{users} depends on CLI root")
+    if edges.get("back"):
+        bad.append(f"back depends on {sorted(edges['back'])}")
+    if edges.get("formal", set()) - {"core", "back"}:
+        bad.append(f"formal may only depend on core/back, got {sorted(edges['formal'])}")
 
     for line in bad:
-        print(f"✘ {line}")
+        print(f"FAIL: {line}")
     if not bad:
-        print("✔ " + " < ".join(order) + f" (modules={len(mods)}, cycles=0)")
+        print("OK " + " < ".join(order) + f" (modules={len(mods)}, cycles=0)")
     return 1 if bad else 0
 
 

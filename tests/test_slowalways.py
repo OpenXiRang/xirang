@@ -14,10 +14,10 @@ import sys
 import tempfile
 from types import SimpleNamespace
 
-from xirang_core.manifest import Bad, Pkg
+from xirang.core.manifest import Bad, Pkg
 
 try:
-    from xirang_core.manifest import slow_ctrl
+    from xirang.core.manifest import slow_ctrl
 except ImportError:
     slow_ctrl = None
 
@@ -85,7 +85,7 @@ def main() -> int:
                 bad.append("没有 ctrl_slow 时 slow_ctrl 说停顿")
 
         if p is not None:
-            from xirang_gen.wrap import _shape
+            from xirang.gen.wrap import _shape
             try:
                 s = _shape(p, {})
                 if (s["ctrl_type"], s["ctrl_name"]) != ("RegTarget", "slow"):

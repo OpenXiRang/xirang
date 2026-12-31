@@ -7,12 +7,12 @@ import pytest
 import yaml
 
 from xirang.lsp import diagnose_manifest
-from xirang_core.constraints import check_constraints, eval_safe_expr, parse_safe_expr
-from xirang_core.errors import Bad
-from xirang_core.manifest import Pkg
-from xirang_core.resolve import resolve_pkg
-from xirang_core.schema import export_pkg_config_schema
-from xirang_gen.check import param_rtl_parity
+from xirang.core.constraints import check_constraints, eval_safe_expr, parse_safe_expr
+from xirang.core.errors import Bad
+from xirang.core.manifest import Pkg
+from xirang.core.resolve import resolve_pkg
+from xirang.core.schema import export_pkg_config_schema
+from xirang.gen.check import param_rtl_parity
 
 
 def _mk_core_pkg(tmp: pathlib.Path, extra_yaml: dict | None = None) -> Pkg:

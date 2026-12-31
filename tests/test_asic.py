@@ -14,15 +14,15 @@ import subprocess
 import pytest
 import yaml
 
-from xirang_back import asic as back
-from xirang_back.tools import ToolError
-from xirang_core import manifest
-from xirang_core.manifest import Bad, Pkg
-from xirang_core.resolve import resolve
-from xirang_flow.asic import gate
-from xirang_gen import frame
-from xirang_gen.assemble import assemble
-from xirang_out import prov
+from xirang.back import asic as back
+from xirang.back.tools import ToolError
+from xirang.core import manifest
+from xirang.core.manifest import Bad, Pkg
+from xirang.core.resolve import resolve
+from xirang.flow.asic import gate
+from xirang.gen import frame
+from xirang.gen.assemble import assemble
+from xirang.out import prov
 
 BASE = {"version": "0.1.0", "spec": "0.1", "kind": "ip", "lang": "bsv",
         "contract": {"version": 1, "ctrl": {"shape": "flat", "aw": 8, "dw": 32}}}
@@ -395,7 +395,7 @@ def test_bus_none_needs_a_manager(tmp_path):
 # ---------------------------------------------------------------- 整片测试任务
 
 def test_task_sees_xirang(tmp_path):
-    from xirang_flow import tasks
+    from xirang.flow import tasks
     pk = put(tmp_path, "t", tasks={"env": 'sh -c "test -n \\"$XIRANG\\""'})
     assert tasks.run(pk, "env", {}, tmp_path / "o")[0][1].startswith("过了")
 
@@ -414,7 +414,7 @@ def test_xirang_in_a_task_keeps_the_search_path(tmp_path):
 
 
 def test_assembly_runs_task_tests(tmp_path):
-    from xirang_flow.gate import _task_tests
+    from xirang.flow.gate import _task_tests
     pk = put(tmp_path, "soc", tasks={"ok": "true", "no": "false"},
              test={"upstream": [{"name": "a", "task": "ok"}, {"name": "b", "task": "no"},
                                 {"name": "c", "task": "no", "when": {"x.n": 2}}]})
@@ -424,7 +424,7 @@ def test_assembly_runs_task_tests(tmp_path):
 
 
 def test_refuses_foreign_out_dir(tmp_path):
-    from xirang_flow import asic
+    from xirang.flow import asic
     (tmp_path / "o").mkdir()
     (tmp_path / "o" / "keep.txt").write_text("mine")
     pk = put(tmp_path, "t", asic={"mhz": 50})
@@ -434,7 +434,7 @@ def test_refuses_foreign_out_dir(tmp_path):
 
 
 def test_readmem_files_follow_their_source(tmp_path):
-    from xirang_back.verilog import readmem
+    from xirang.back.verilog import readmem
     (tmp_path / "src/rom").mkdir(parents=True)
     (tmp_path / "src/rom/rom.v").write_text('module rom; initial $readmemb("font.bin", m); endmodule\n')
     (tmp_path / "src/rom/font.bin").write_text("0101\n")
@@ -448,7 +448,7 @@ def test_readmem_files_follow_their_source(tmp_path):
 
 
 def test_util_reaches_ecc():
-    from xirang_back import asic as back
+    from xirang.back import asic as back
     plain = back.ecc_toml("x", "x", "x.v", "clock", 50, "rtl2gds", "/pdk")
     assert "core_util" not in plain
     s = back.ecc_toml("x", "x", "x.v", "clock", 50, "rtl2gds", "/pdk", 0.25)
@@ -456,7 +456,7 @@ def test_util_reaches_ecc():
 
 
 def test_skip_reaches_ecc(tmp_path):
-    from xirang_back import asic as back
+    from xirang.back import asic as back
     assert put(tmp_path, "t", asic={"mhz": 50}).asic()["skip"] == []
     assert put(tmp_path, "u", asic={"mhz": 50, "skip": ["lec", "postRouteLec"]}).asic()["skip"] == ["lec", "postRouteLec"]
     plain = back.ecc_toml("x", "x", "x.v", "clock", 50, "rtl2gds", "/pdk")
@@ -469,7 +469,7 @@ def test_skip_reaches_ecc(tmp_path):
 
 def test_signoff_reaches_ecc(tmp_path):
     import tomllib
-    from xirang_back import asic as back
+    from xirang.back import asic as back
     two = {"MAX": ["RCworst"], "MIN": ["RCbest", "Cbest"]}
     assert put(tmp_path, "t", asic={"mhz": 50}).asic()["signoff"] is None
     assert put(tmp_path, "u", asic={"mhz": 50, "signoff": two}).asic()["signoff"] == two

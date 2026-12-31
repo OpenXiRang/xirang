@@ -13,9 +13,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from xirang_core.model import Candidate, Instance, Resolved, Value
-from xirang_out import dts, svd
-from xirang_out.target import Ctx
+from xirang.core.model import Candidate, Instance, Resolved, Value
+from xirang.out import dts, svd
+from xirang.out.target import Ctx
 
 RNG = """ip: rng
 contract: { aw: 8, dw: 32 }
@@ -103,7 +103,7 @@ def test_header_gives_each_instance_its_base(tmp_path):
 def test_a_bad_dt_block_is_refused(tmp_path):
     import yaml
 
-    from xirang_core.manifest import Bad, Pkg
+    from xirang.core.manifest import Bad, Pkg
     ip = {"name": "x", "version": "0.1.0", "spec": "0.1", "kind": "ip", "lang": "bsv",
           "identity": {"slug": "x", "display_name": "x", "summary": "x", "category": "peripheral",
                        "ip_family": "x", "maturity": "planned"},

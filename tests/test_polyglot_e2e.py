@@ -6,7 +6,7 @@ import shutil
 import subprocess
 
 import pytest
-from xirang_back.polyglot_drivers import AmaranthDriver, ClashDriver, VerylDriver
+from xirang.back.polyglot_drivers import AmaranthDriver, ClashDriver, VerylDriver
 
 
 def _find_tool(name: str) -> str | None:

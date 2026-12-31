@@ -7,10 +7,10 @@ import pathlib
 import pytest
 import yaml
 
-from xirang_back import sv
-from xirang_core.manifest import Bad, Pkg
-from xirang_flow.matrix import route
-from xirang_gen import foreign
+from xirang.back import sv
+from xirang.core.manifest import Bad, Pkg
+from xirang.flow.matrix import route
+from xirang.gen import foreign
 
 pytestmark = pytest.mark.skipif(not sv.available(), reason="要 pyslang")
 
@@ -145,7 +145,7 @@ def test_unit_scope_declarations_need_a_single_unit(tmp_path):
 
 
 def test_an_upstream_test_can_be_a_task(tmp_path):
-    from xirang_flow import matrix
+    from xirang.flow import matrix
     ok = {"tasks": {"t": "true"}, "test": {"upstream": [{"name": "u", "task": "t"}]}}
     pk = mk(tmp_path, {"hw/top.sv": TOP}, top=ok)
     rep = matrix.run(pk, {pk.name: pk}, out=tmp_path / "o")
@@ -166,7 +166,7 @@ def test_an_upstream_test_can_be_a_task(tmp_path):
 
 def test_a_setup_task_runs_before_its_sources_exist(tmp_path):
     """生成器类上游：glob 指向的文件要 setup 跑完才有，跑 setup 本身不能先要它们。"""
-    from xirang_flow import tasks
+    from xirang.flow import tasks
     top = {"tasks": {"mk": "bash -c 'mkdir -p gen && touch gen/g.sv'"}}
     pk = mk(tmp_path, {"hw/top.sv": TOP}, rtl=["hw/top.sv", {"glob": "gen/*.sv"}],
             setup="mk", top=top)
@@ -178,7 +178,7 @@ def test_a_setup_task_runs_before_its_sources_exist(tmp_path):
 
 def test_probes_run_at_every_point_of_the_matrix(tmp_path):
     """投影写死成字面量：默认那一点照样对得上，只有换一档才露出来。"""
-    from xirang_flow import matrix
+    from xirang.flow import matrix
     rc = [{"symbol": "p::PORTS", "expect": {"eq": "{{n}}"}}]
     pk = mk(tmp_path, {"hw/top.sv": TOP}, receipt=rc, defines={"N_PORTS": 1},
             top={"params": {"n": {"type": "int", "default": 1, "range": [1, 4]}}})

@@ -6,9 +6,9 @@ import threading
 
 from xirang.lsp import handle_rpc
 from xirang.tui import BudgetViewModel, InstanceBudget, TargetBudget
-from xirang_back.probe_io import OpenOcdTclTransport, UartRescueTransport, open_transport
-from xirang_core.ams_model import PadSlotIR
-from xirang_gen.padring_emit import emit_adapter_bsv, emit_padring_def, emit_padring_sv
+from xirang.back.probe_io import OpenOcdTclTransport, UartRescueTransport, open_transport
+from xirang.core.ams_model import PadSlotIR
+from xirang.gen.padring_emit import emit_adapter_bsv, emit_padring_def, emit_padring_sv
 
 
 def _serve_tcl_mock() -> tuple[int, threading.Thread, dict[int, int]]:

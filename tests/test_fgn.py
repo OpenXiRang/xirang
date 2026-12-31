@@ -13,8 +13,8 @@
 """
 import sys
 
-from xirang_back.sv import Param, _num
-from xirang_gen.foreign import _groups, _stem
+from xirang.back.sv import Param, _num
+from xirang.gen.foreign import _groups, _stem
 
 
 def main() -> int:

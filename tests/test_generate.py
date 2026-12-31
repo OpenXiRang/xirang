@@ -14,8 +14,8 @@ import pathlib
 import pytest
 import yaml
 
-from xirang_core.manifest import Bad, Pkg
-from xirang_gen import foreign
+from xirang.core.manifest import Bad, Pkg
+from xirang.gen import foreign
 
 
 class V:

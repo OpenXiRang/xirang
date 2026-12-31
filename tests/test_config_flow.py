@@ -3,10 +3,10 @@ import pathlib
 import sys
 
 from xirang.cli import main
-from xirang_core.resolve import resolve
-from xirang_out import kconf
-from xirang_out.export import to_kconfig
-from xirang_ws import find, manifest as wsman
+from xirang.core.resolve import resolve
+from xirang.out import kconf
+from xirang.out.export import to_kconfig
+from xirang.ws import find, manifest as wsman
 
 
 def _mk_pkg(root: pathlib.Path, name: str, ip: dict):

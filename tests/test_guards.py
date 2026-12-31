@@ -18,8 +18,8 @@ import tempfile
 import kconfiglib
 import yaml
 
-from xirang_core import matrix
-from xirang_core.manifest import Bad, Pkg
+from xirang.core import matrix
+from xirang.core.manifest import Bad, Pkg
 
 BASE = {
     "name": "t", "version": "0.1.0", "spec": "0.1", "kind": "ip", "lang": "bsv",
@@ -67,8 +67,8 @@ def active_range(txt: str, sym: str, setting: dict) -> tuple[int, int] | None:
 
 
 def kconfig_of(pkg: Pkg) -> str:
-    from xirang_core.resolve import resolve
-    from xirang_out.export import to_kconfig
+    from xirang.core.resolve import resolve
+    from xirang.out.export import to_kconfig
     res = resolve(pkg.name, [pkg.root.parent])
     return to_kconfig(res, {pkg.name: pkg})
 
@@ -100,7 +100,7 @@ def main() -> int:
             bad.append(f"全展开时该挡的没挡，或没说清理由：{matrix.withheld(fl)}")
 
         # 三、显式指定被排除的值，当场报错并带上 why
-        from xirang_core.resolve import resolve
+        from xirang.core.resolve import resolve
         try:
             resolve(pkg.name, [pkg.root.parent], cli={"rvf": False, "rvd": True})
             bad.append("显式踩守卫没报错")
@@ -134,7 +134,7 @@ def main() -> int:
                         "narrow": {"fpu.flen": [0]},
                         "why": "没有浮点单元时浮点位宽只能是零"}],
         }, allow_unicode=True), encoding="utf-8")
-        from xirang_core.resolve import resolve as _res
+        from xirang.core.resolve import resolve as _res
         r = _res("soc", [pathlib.Path(d)], cli={"rvf": False})
         got = r.instances[0].values["flen"]
         if got.value != 0 or "浮点位宽" not in (got.forced_by or ""):
@@ -161,7 +161,7 @@ def main() -> int:
                          "sets": {"fat": {"flen": 64}, "slim": {"flen": 0}}},
             "guards": [],
         }, allow_unicode=True), encoding="utf-8")
-        from xirang_core.resolve import resolve as _r3
+        from xirang.core.resolve import resolve as _r3
         got = {g: _r3("pf", [pathlib.Path(d)], cli={"line": g})
                .instances[0].values["flen"].value for g in ("slim", "fat")}
         if got != {"slim": 0, "fat": 64}:

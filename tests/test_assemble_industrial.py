@@ -3,10 +3,10 @@ import pathlib
 import tempfile
 import yaml
 
-from xirang_core.resolve import resolve
-from xirang_ws import find
-from xirang_gen.assemble import assemble
-from xirang_out.doc import from_doc, to_doc
+from xirang.core.resolve import resolve
+from xirang.ws import find
+from xirang.gen.assemble import assemble
+from xirang.out.doc import from_doc, to_doc
 
 
 def _write_leaf(d: pathlib.Path, name: str, base: str):

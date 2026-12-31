@@ -12,8 +12,8 @@ import json
 import sys
 from types import SimpleNamespace
 
-from xirang_core.model import Candidate, Instance, Resolved, Value
-from xirang_out import view
+from xirang.core.model import Candidate, Instance, Resolved, Value
+from xirang.out import view
 
 
 def val(v):

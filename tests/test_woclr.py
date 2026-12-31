@@ -11,7 +11,7 @@ import re
 import sys
 from types import SimpleNamespace
 
-from xirang_gen.regmap import bsv
+from xirang.gen.regmap import bsv
 
 W1C = {"name": "done", "bits": "2:2", "sw": "rw", "onwrite": "woclr", "hw": "r", "reset": 0}
 BUSY = {"name": "busy", "bits": "0:0", "sw": "r", "hw": "w", "volatile": True}

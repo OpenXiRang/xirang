@@ -15,8 +15,8 @@ import tempfile
 
 import yaml
 
-from xirang_core.manifest import Bad, Pkg
-from xirang_core.resolve import resolve
+from xirang.core.manifest import Bad, Pkg
+from xirang.core.resolve import resolve
 
 BASE = {"version": "0.1.0", "spec": "0.1", "kind": "ip", "lang": "bsv",
         "contract": {"version": 1,
@@ -157,7 +157,7 @@ def main() -> int:
 
         # 八、menuconfig 里也要看得见继承：父值自动取到，自己也改得了
         import kconfiglib
-        from xirang_out.export import to_kconfig
+        from xirang.out.export import to_kconfig
 
         def kc(top, **kw):
             r = resolve(top, [d], **kw)

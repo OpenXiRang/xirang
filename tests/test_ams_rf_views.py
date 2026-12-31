@@ -4,16 +4,16 @@ from types import SimpleNamespace
 
 import pytest
 
-from xirang_back.spice_lvs import (
+from xirang.back.spice_lvs import (
     LibNgspiceCosimRunner,
     RfSpiceRunner,
     compute_adc_linearity,
     compute_fft_sndr_enob,
     estimate_iip3_dbm,
 )
-from xirang_core.ams_model import AmsMetricsReceipt, MacroViews, RfMetricsReceipt
-from xirang_gen.macro_parity import check_macro_parity, check_touchstone_s2p, parse_touchstone_ports
-from xirang_solve.capability import check_capabilities
+from xirang.core.ams_model import AmsMetricsReceipt, MacroViews, RfMetricsReceipt
+from xirang.gen.macro_parity import check_macro_parity, check_touchstone_s2p, parse_touchstone_ports
+from xirang.solve.capability import check_capabilities
 
 
 def test_macro_views_6_and_7():

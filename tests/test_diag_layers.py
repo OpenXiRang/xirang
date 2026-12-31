@@ -1,9 +1,9 @@
 import pathlib
 
 from xirang.cli import main
-from xirang_core import diag
-from xirang_core.manifest import Pkg
-from xirang_ws import manifest as wsman
+from xirang.core import diag
+from xirang.core.manifest import Pkg
+from xirang.ws import manifest as wsman
 
 
 def _mk_leaf(ws: pathlib.Path, name: str, extra: str = "") -> pathlib.Path:

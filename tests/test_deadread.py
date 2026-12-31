@@ -11,7 +11,7 @@ import sys
 import tempfile
 from types import SimpleNamespace
 
-from xirang_gen.check import dead_inputs
+from xirang.gen.check import dead_inputs
 
 BSV_DEAD = """package A;
 module mkA(Empty);

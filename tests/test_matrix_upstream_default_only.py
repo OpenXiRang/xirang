@@ -3,8 +3,8 @@ import pathlib
 
 import pytest
 
-from xirang_core.manifest import Bad, Pkg
-from xirang_flow import matrix
+from xirang.core.manifest import Bad, Pkg
+from xirang.flow import matrix
 
 
 def _write_pkg(root: pathlib.Path, upstream_block: str) -> None:

@@ -2,10 +2,10 @@ import json
 import pathlib
 import yaml
 
-import xirang_out.export  # noqa: F401
-from xirang_core.resolve import resolve
-from xirang_out.target import Ctx, pick
-from xirang_ws import find
+import xirang.out.export  # noqa: F401
+from xirang.core.resolve import resolve
+from xirang.out.target import Ctx, pick
+from xirang.ws import find
 
 
 def _mk_pkg(root: pathlib.Path, name: str, ip: dict):

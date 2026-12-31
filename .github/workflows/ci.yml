@@ -2,7 +2,7 @@ name: ci
 
 on:
   push:
-    paths: ['packages/**', 'tests/**', 'e2e/**', 'pyproject.toml', '.github/workflows/ci.yml']
+    paths: ['src/**', 'tests/**', 'e2e/**', 'pyproject.toml', '.github/workflows/ci.yml']
   pull_request:
   workflow_dispatch:
 
@@ -18,7 +18,7 @@ jobs:
           python-version: '3.14'
 
       - name: 装起来
-        run: uv sync --all-packages --all-extras
+        run: uv sync --all-extras
 
       # 设备树导出要被 dtc 编过才算数，没装就等于没查
       - name: 设备树编译器
@@ -30,7 +30,7 @@ jobs:
       # 「局部变量遮蔽同名导入」归 F823——那一条让整条命令挂过一次。
       - name: 静态检查
         run: |
-          uv run ruff check packages tests
+          uv run ruff check src tests
           uv run python tests/test_structure.py
 
       - name: 测试

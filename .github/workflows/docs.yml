@@ -7,7 +7,7 @@ on:
       - 'site/**'
       - 'scripts/**'
       - 'docs/**'
-      - 'packages/**'
+      - 'src/**'
       - 'pyproject.toml'
       - '.github/workflows/docs.yml'
   workflow_dispatch:
@@ -34,7 +34,7 @@ jobs:
           node-version: '24'
 
       - name: Sync
-        run: uv sync --all-packages
+        run: uv sync
 
       - name: Generated data is current
         run: |

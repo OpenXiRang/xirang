@@ -11,8 +11,8 @@ import time
 import pytest
 import yaml
 
-from xirang_core.manifest import Bad, Pkg
-from xirang_flow import tasks
+from xirang.core.manifest import Bad, Pkg
+from xirang.flow import tasks
 
 
 def mk(root: pathlib.Path, ts) -> Pkg:
