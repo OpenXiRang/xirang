@@ -202,6 +202,23 @@ def lift_rtlil_json(rtlil: dict[str, Any], top: str | None = None) -> TickModule
         else:
             comb_cells.append(item)
 
+    # Map flip-flop Q bit vectors to deterministic user netnames (two-pass: prefer non-port nets).
+    port_names = {s.name for s in (*inputs, *outputs)}
+    bits_to_user_net: dict[tuple[Any, ...], str] = {}
+    netnames = sorted((mod.get("netnames") or {}).items())
+    for nname, ninfo in netnames:
+        if ninfo.get("hide_name", 0) or nname.startswith("$") or nname in port_names:
+            continue
+        nbits = tuple(ninfo.get("bits") or ())
+        if nbits and nbits not in bits_to_user_net:
+            bits_to_user_net[nbits] = nname
+    for nname, ninfo in netnames:
+        if ninfo.get("hide_name", 0) or nname.startswith("$"):
+            continue
+        nbits = tuple(ninfo.get("bits") or ())
+        if nbits and nbits not in bits_to_user_net:
+            bits_to_user_net[nbits] = nname
+
     # First pass: register all flip-flop Q outputs and memory read data outputs
     st_names: list[tuple[str, str, dict[str, Any]]] = []
     seen_names: set[str] = {s.name for s in (*inputs, *outputs)}
@@ -209,7 +226,8 @@ def lift_rtlil_json(rtlil: dict[str, Any], top: str | None = None) -> TickModule
         conns = cell.get("connections") or {}
         q_bits = conns.get("Q") or []
         width = max(1, len(q_bits))
-        st_name = f"st_{_sanitize_ident(cell_name)}"
+        user_net = bits_to_user_net.get(tuple(q_bits))
+        st_name = f"st_{_sanitize_ident(user_net if user_net is not None else cell_name)}"
         if st_name in seen_names:
             st_name = f"{st_name}_{idx_c}"
         seen_names.add(st_name)

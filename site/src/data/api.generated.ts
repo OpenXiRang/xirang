@@ -1745,6 +1745,13 @@ export default [
   },
   {
     "doc": "",
+    "kind": "function",
+    "module": "xirang.formal.lean4",
+    "name": "emit_burch_dill_lean",
+    "pkg": "xirang"
+  },
+  {
+    "doc": "",
     "kind": "class",
     "module": "xirang.formal.lean4",
     "name": "LeanBundle",

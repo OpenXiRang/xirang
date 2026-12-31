@@ -268,3 +268,51 @@ def test_procmux_wire_topo_order_lean4_and_smt(tmp_path) -> None:
     if find_lake():
         built = bundle.build()
         assert built["ok"], built
+
+
+def test_burch_dill_unbounded_lean4_kernel(tmp_path) -> None:
+    """Verify OxrLean.BurchDill unbounded trace refinement builds with 0 sorry / 0 axiom."""
+    from xirang.core.tick import Expr, Signal, TickModule
+    from xirang.formal.lean4 import emit_lean4_bundle, find_lake
+
+    mod = TickModule(
+        name="bd_smoke",
+        inputs=[Signal("a", 8, "input"), Signal("s", 3, "input")],
+        outputs=[Signal("y", 8, "output")],
+        states=[Signal("r", 8, "state", init=0)],
+        next_state={"r": Expr.binary("ashr", Expr.var("a", 8), Expr.var("s", 3), 8)},
+        output_exprs={"y": Expr.var("r", 8)},
+    )
+    bundle = emit_lean4_bundle(mod, tmp_path / "lean_bd")
+    bd_code = (tmp_path / "lean_bd/OxrLean/BurchDill.lean").read_text(encoding="utf-8")
+    assert "sorry" not in bd_code and "axiom " not in bd_code
+    assert "specPipe_unbounded_refines_sail" in bd_code
+    sail_code = (tmp_path / "lean_bd/OxrLean/SailRiscv.lean").read_text(encoding="utf-8")
+    assert ".toNat" not in sail_code
+    if find_lake():
+        built = bundle.build()
+        assert built["ok"], built
+
+
+def test_lift_user_net_state_naming(tmp_path) -> None:
+    """Verify lifted TickIR uses deterministic user netnames for flip-flop state fields."""
+    from xirang.formal import find_yosys, lift_verilog_to_tickir
+
+    if not find_yosys():
+        return
+    sv = tmp_path / "named_reg.sv"
+    sv.write_text(
+        """module named_reg(input logic clk, input logic rst, input logic [7:0] d, output logic [7:0] q);
+  logic [7:0] acc_state;
+  always_ff @(posedge clk) begin
+    if (rst) acc_state <= 8'd0;
+    else acc_state <= acc_state + d;
+  end
+  assign q = acc_state;
+endmodule
+""",
+        encoding="utf-8",
+    )
+    mod = lift_verilog_to_tickir(sv, top="named_reg", flatten_memories=False)
+    assert mod.check_well_formed() == []
+    assert [s.name for s in mod.states] == ["st_acc_state"]
