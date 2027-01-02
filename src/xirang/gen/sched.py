@@ -204,7 +204,14 @@ def compile_graph(
             "role": f"stage_{st_idx - 1}_to_{st_idx}_zerocopy",
         })
 
-    # Assign VA offsets inside SEG_WGT (ro) and SEG_ACT (rw)
+    # Identify cross-stage output tensors stored into zero-copy SEG_STAGE_BASE + st_idx
+    stage_out_va: dict[str, int] = {}
+    for st_idx in range(len(stages) - 1):
+        st_nodes = stages[st_idx]["nodes"]
+        if st_nodes and st_nodes[-1].outputs:
+            stage_out_va[st_nodes[-1].outputs[0]] = ((SEG_STAGE_BASE + st_idx) << 24) | 0x0000
+
+    # Assign VA offsets inside SEG_WGT (ro), SEG_ACT (rw), and zero-copy stage segments
     wgt_va: dict[str, int] = {}
     act_va: dict[str, int] = {}
     wgt_cursor = 0x0000
@@ -214,6 +221,8 @@ def compile_graph(
         if td.is_weight:
             wgt_va[tname] = (SEG_WGT << 24) | wgt_cursor
             wgt_cursor += span
+        elif tname in stage_out_va:
+            act_va[tname] = stage_out_va[tname]
         else:
             act_va[tname] = (SEG_ACT << 24) | act_cursor
             act_cursor += span
@@ -238,13 +247,14 @@ def compile_graph(
         tag_id += 1
         return t
 
-    stage_barrier_sig = 0
     for st_idx, st in enumerate(stages):
+        # Each stage is an independent oxr_npu_submit slice (Task.scala resets tokens := 0 on cmdStart)
+        sig_bit = 0
         st_cmd_start = len(cmds)
         in_seg = SEG_ACT if st_idx == 0 else (SEG_STAGE_BASE + st_idx - 1)
         out_seg = SEG_ACT if st_idx == len(stages) - 1 else (SEG_STAGE_BASE + st_idx)
         last_out_bank = 4
-        last_out_sig = stage_barrier_sig
+        last_out_sig = 0
         last_out_words = preset.total_macs
 
         for n_idx, nd in enumerate(st["nodes"]):
@@ -312,14 +322,14 @@ def compile_graph(
                         a_words = min(preset.words_per_bank, out_h * out_w)
                         cmds.append(CmdPacket(
                             engine=ENG_DMA, opcode=DMA_LOAD_HALO, tag=next_tag(),
-                            read_banks=0, write_banks=1 << act_b, wait_mask=stage_barrier_sig, sig_mask=sig_a,
+                            read_banks=0, write_banks=1 << act_b, wait_mask=0, sig_mask=sig_a,
                             src_addr=a_va, dst_addr=(act_b << 16) | (a_words << 32),
                             halo_loop=halo_lo | (halo_hi << 32),
                         ))
                     else:
                         cmds.append(CmdPacket(
                             engine=ENG_DMA, opcode=DMA_LOAD_1D, tag=next_tag(),
-                            read_banks=0, write_banks=1 << act_b, wait_mask=stage_barrier_sig, sig_mask=sig_a,
+                            read_banks=0, write_banks=1 << act_b, wait_mask=0, sig_mask=sig_a,
                             src_addr=a_va, dst_addr=(act_b << 16) | (a_words << 32),
                         ))
                     wait_a = sig_a
@@ -433,7 +443,7 @@ def compile_graph(
                     sig_s0 = next_sig()
                     cmds.append(CmdPacket(
                         engine=ENG_DMA, opcode=DMA_LOAD_1D, tag=next_tag(),
-                        read_banks=0, write_banks=1 << src0_b, wait_mask=stage_barrier_sig, sig_mask=sig_s0,
+                        read_banks=0, write_banks=1 << src0_b, wait_mask=0, sig_mask=sig_s0,
                         src_addr=s0_va, dst_addr=(src0_b << 16) | (s0_words << 32),
                     ))
                     wait_v = sig_s0
@@ -491,6 +501,7 @@ def compile_graph(
             "in_seg": in_seg,
             "out_seg": out_seg,
             "out_va": out_va,
+            "out_pa": (out_seg << 24),
             "cmd_start": st_cmd_start,
             "cmd_count": len(cmds) - st_cmd_start,
             "ops": [n.op_type for n in st["nodes"]],
@@ -498,7 +509,6 @@ def compile_graph(
         # Reset scratchpad residency across stage boundary (intermediate lives in zero-copy out_seg)
         tensor_bank.clear()
         tensor_ready_sig.clear()
-        stage_barrier_sig = sig_st
 
     image_bytes = b"".join(c.pack() for c in cmds)
     manifest: dict[str, Any] = {

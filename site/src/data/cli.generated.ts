@@ -59,25 +59,9 @@ export default [
       {
         "flags": "--workspace",
         "help": "从工作区树 deps 继承"
-      },
-      {
-        "flags": "target",
-        "help": "目标目录"
-      },
-      {
-        "flags": "--ref",
-        "help": "检出 ref/commit"
-      },
-      {
-        "flags": "-b --branch",
-        "help": "新建分支名"
-      },
-      {
-        "flags": "--no-venv",
-        "help": "跳过自动建 venv"
       }
     ],
-    "help": "新建 worktree 并初始化隔离 venv",
+    "help": "向 ip.yaml 添加 Cargo 风格依赖",
     "name": "add"
   },
   {
@@ -197,24 +181,6 @@ export default [
     ],
     "help": "清理 build 与缓存",
     "name": "clean"
-  },
-  {
-    "args": [
-      {
-        "flags": "input",
-        "help": "输入 .onnx 或 .json 图文件"
-      },
-      {
-        "flags": "--preset",
-        "help": ""
-      },
-      {
-        "flags": "-o --out",
-        "help": "输出目录（含 image.bin 与 manifest.json）"
-      }
-    ],
-    "help": "编译 ONNX 或 JSON GraphIR 为 64B 二进制指令流",
-    "name": "compile"
   },
   {
     "args": [
@@ -387,7 +353,7 @@ export default [
         "help": ""
       }
     ],
-    "help": "列出全部 worktree",
+    "help": "搜索路径上有哪些包",
     "name": "list"
   },
   {
@@ -458,6 +424,46 @@ export default [
     "args": [],
     "help": "原生 NPU 图编译 (ONNX/GraphIR -> 64B OXRN) 与非循环 Z3 QF_BV 流证明",
     "name": "npu"
+  },
+  {
+    "args": [
+      {
+        "flags": "input",
+        "help": "输入 .onnx 或 .json 图文件"
+      },
+      {
+        "flags": "--preset",
+        "help": ""
+      },
+      {
+        "flags": "-o --out",
+        "help": "输出目录（含 image.bin 与 manifest.json）"
+      }
+    ],
+    "help": "编译 ONNX 或 JSON GraphIR 为 64B 二进制指令流",
+    "name": "npu compile"
+  },
+  {
+    "args": [
+      {
+        "flags": "image",
+        "help": "输入 image.bin 文件"
+      },
+      {
+        "flags": "--manifest",
+        "help": "对应 manifest.json 文件"
+      },
+      {
+        "flags": "--preset",
+        "help": ""
+      },
+      {
+        "flags": "--json",
+        "help": "输出 JSON 报告"
+      }
+    ],
+    "help": "使用非循环 Z3 QF_BV 验证器证明 64B 指令流安全",
+    "name": "npu verify"
   },
   {
     "args": [
@@ -541,20 +547,6 @@ export default [
     "args": [],
     "help": "重测价目表并回填",
     "name": "recal"
-  },
-  {
-    "args": [
-      {
-        "flags": "target",
-        "help": "目标目录"
-      },
-      {
-        "flags": "--force",
-        "help": "强制移除"
-      }
-    ],
-    "help": "移除 worktree",
-    "name": "remove"
   },
   {
     "args": [
@@ -783,34 +775,53 @@ export default [
   {
     "args": [
       {
-        "flags": "image",
-        "help": "输入 image.bin 文件"
-      },
-      {
-        "flags": "--manifest",
-        "help": "对应 manifest.json 文件"
-      },
-      {
-        "flags": "--preset",
-        "help": ""
-      },
-      {
-        "flags": "--json",
-        "help": "输出 JSON 报告"
-      }
-    ],
-    "help": "使用非循环 Z3 QF_BV 验证器证明 64B 指令流安全",
-    "name": "verify"
-  },
-  {
-    "args": [
-      {
         "flags": "--repo",
         "help": "主 git 仓库路径"
       }
     ],
     "help": "管理并行多配置 git worktree",
     "name": "worktree"
+  },
+  {
+    "args": [
+      {
+        "flags": "target",
+        "help": "目标目录"
+      },
+      {
+        "flags": "--ref",
+        "help": "检出 ref/commit"
+      },
+      {
+        "flags": "-b --branch",
+        "help": "新建分支名"
+      },
+      {
+        "flags": "--no-venv",
+        "help": "跳过自动建 venv"
+      }
+    ],
+    "help": "新建 worktree 并初始化隔离 venv",
+    "name": "worktree add"
+  },
+  {
+    "args": [],
+    "help": "列出全部 worktree",
+    "name": "worktree list"
+  },
+  {
+    "args": [
+      {
+        "flags": "target",
+        "help": "目标目录"
+      },
+      {
+        "flags": "--force",
+        "help": "强制移除"
+      }
+    ],
+    "help": "移除 worktree",
+    "name": "worktree remove"
   },
   {
     "args": [

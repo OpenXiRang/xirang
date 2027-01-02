@@ -223,3 +223,39 @@ def test_lean4_npu_morph_builds_zero_sorry(tmp_path: pathlib.Path) -> None:
     )
     r = subprocess.run([lake, "build", "OxrLean.NpuMorph"], cwd=str(tmp_path), capture_output=True, text=True)
     assert r.returncode == 0, f"lake build failed:\n{r.stdout}\n{r.stderr}"
+
+
+def test_multistage_zero_copy_compile_and_ro_fault_detection() -> None:
+    g = GraphIr(
+        name="two_stage_zero_copy",
+        tensors={
+            "x": TensorDef("x", (4, 4), "int8", False),
+            "w": TensorDef("w", (4, 4), "int8", True),
+            "h": TensorDef("h", (4, 4), "int32", False),
+            "gw": TensorDef("gw", (2,), "int32", True),
+            "y": TensorDef("y", (2,), "int32", False),
+        },
+        nodes=(
+            OpNode("mm", "MatMul", ("x", "w"), ("h",), {"M": 4, "N": 4, "K": 2}),
+            OpNode("ssm", "MambaScan", ("h", "gw"), ("y",), {"vec_len": 2, "x_q8": 256, "stage_break": True}),
+        ),
+        inputs=("x",),
+        outputs=("y",),
+    )
+    res = compile_graph(g, "tiny")
+    stages = res.manifest["stages"]
+    assert len(stages) == 2
+    assert stages[0]["out_seg"] == 3
+    assert stages[1]["from_stage"] == 0 and stages[1]["in_seg"] == 3
+    pkts = [CmdPacket.unpack(res.image_bytes[i : i + 64]) for i in range(0, len(res.image_bytes), 64)]
+    st1_first = pkts[stages[1]["cmd_start"]]
+    assert st1_first.wait_mask == 0
+    assert st1_first.src_addr == 0x03000000
+    rep = verify_npu_stream(res.image_bytes, res.manifest, "tiny")
+    assert rep.passed, rep.failures
+
+    # Negative fault: Stage 1 writes back into its RO aliased from_stage in_seg=3!
+    bad_pkts = list(pkts)
+    bad_pkts[-1] = CmdPacket(**{**bad_pkts[-1].__dict__, "opcode": DMA_STORE_1D, "src_addr": 0x03000000})
+    bad_rep = verify_npu_stream(b"".join(p.pack() for p in bad_pkts), res.manifest, "tiny")
+    assert not bad_rep.passed and bad_rep.checks["seg_mmu_bounds_and_ro"] == "FAIL"

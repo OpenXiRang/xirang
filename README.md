@@ -2,7 +2,7 @@
 
 <img src="docs/banner.svg" width="382" alt="息壤 XiRang">
 
-<a href="https://pypi.org/project/xirang/"><img alt="pypi" src="https://img.shields.io/badge/pypi%200.7.7-3B4252?style=flat-square"></a>
+<a href="https://pypi.org/project/xirang/"><img alt="pypi" src="https://img.shields.io/badge/pypi%200.7.8-3B4252?style=flat-square"></a>
 <a href="pyproject.toml"><img alt="python" src="https://img.shields.io/badge/python%203.14+-2E3440?style=flat-square"></a>
 <a href="https://github.com/OpenXiRang/xrspec"><img alt="spec" src="https://img.shields.io/badge/spec%20v2.1.0-4C6A92?style=flat-square"></a>
 <a href="LICENSE-MIT"><img alt="MIT" src="https://img.shields.io/badge/MIT-5E81AC?style=flat-square"></a>
@@ -39,6 +39,8 @@ $ ran check uart --formal          # verify AssemblyIR x TickIR compiler theorem
 $ ran prove --rtl pipe.sv --equiv --emit-lean out/ --build-lean
 $ ran abi uart --lang chisel       # emit PolyglotABI boundary header
 $ ran export soc-mcu -f lean4      # export zero-shadow Lean 4 proof & C simulator
+$ ran npu compile model.onnx --preset edge -o npu_out/
+$ ran npu verify npu_out/image.bin --manifest npu_out/manifest.json
 ```
 
 <details>
@@ -142,7 +144,7 @@ Assemblies contain no RTL. See [`xrspec/regmap.md`](https://github.com/OpenXiRan
 <tr><td align="center" valign="middle"><small><small>Dead input / Unused method</small></small></td><td align="center" valign="middle"><small><small>Pin input never read or register interface method never wired</small></small></td></tr>
 <tr><td align="center" valign="middle"><small><small>Address overlap</small></small></td><td align="center" valign="middle"><small><small>Two registers collide under any valid configuration</small></small></td></tr>
 <tr><td align="center" valign="middle"><small><small>Schedule &amp; CDC</small></small></td><td align="center" valign="middle"><small><small>Rule conflicts, undeclared <code>sched.sigma</code> feedthrough, or unsynchronized clock crossings</small></small></td></tr>
-<tr><td align="center" valign="middle"><small><small>AssemblyIR x TickIR Formal</small></small></td><td align="center" valign="middle"><small><small>Five native SMT theorems (<code>XR-SCHED/CDC/PWR/REG/ABI-FORMAL</code>), <code>equiv_induct</code> miter &amp; zero-sorry Lean 4 extraction</small></small></td></tr>
+<tr><td align="center" valign="middle"><small><small>AssemblyIR x TickIR Formal</small></small></td><td align="center" valign="middle"><small><small>Five native SMT theorems (<code>XR-SCHED/CDC/PWR/REG/ABI-FORMAL</code>), <code>equiv_induct</code> miter, non-circular Z3 <code>QF_BV</code> NPU stream proof &amp; zero-sorry Lean 4 extraction (<code>OxrLean.{SailRiscv,BurchDill,CohDir,OooRob,MultiArch,SocCompose,NpuMorph}</code>)</small></small></td></tr>
 <tr><td align="center" valign="middle"><small><small>Price &amp; Matrix</small></small></td><td align="center" valign="middle"><small><small>Stale price, unpriced knob, untested feature, flat curve, or area underestimate</small></small></td></tr>
 <tr><td align="center" valign="middle"><small><small>Workspace</small></small></td><td align="center" valign="middle"><small><small>Manifest, sources, and lockfile out of sync</small></small></td></tr>
 </table>

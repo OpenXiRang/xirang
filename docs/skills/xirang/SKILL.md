@@ -26,6 +26,7 @@ $ uv tool install git+https://github.com/OpenXiRang/xirang
 | `ran build` | generate RTL and synthesize |
 | `ran asic` | tapeout handoff: flatten, top contract, `ecc`, report |
 | `ran tui` | multi-target (`Sky130`/`IHP130`/`ICS55`/`ECP5`/`xc7`) area/power/board workbench |
+| `ran npu` | compile ONNX/GraphIR to 64B `OXRN` stream and prove safety via non-circular Z3 `QF_BV` |
 
 ## Pitfalls
 
@@ -57,6 +58,7 @@ $ ran solve --help
 $ ran prove --help
 $ ran export --help
 $ ran abi --help
+$ ran npu --help
 ```
 
 Heavy flows (matrix tests, synthesis, ASIC signoff, interactive TUI, Lean 4 builds) need EDA tools and a workspace - tag those blocks `nocheck`:
@@ -66,6 +68,8 @@ $ ran check mytimer --formal
 $ ran prove --pkg mytimer --rtl mytimer.sv --equiv --emit-lean out_lean
 $ ran export mytimer -f xdc
 $ ran tui --board ax7203 --html budget.html
+$ ran npu compile model.onnx --preset edge -o npu_out/
+$ ran npu verify npu_out/image.bin --manifest npu_out/manifest.json
 $ ran test mytimer
 $ ran build mytimer
 $ ran asic mytimer

@@ -29,7 +29,28 @@ def emit(name: str, payload: object) -> None:
 def parse_cli() -> list[dict]:
     """Walk cli.py for add_parser registrations: subcommand name + help + arguments."""
     tree = ast.parse(CLI_PY.read_text(encoding="utf-8"))
+    # Track parser variables and nested subparsers (e.g. npu_sub = npu_p.add_subparsers(...))
+    parser_vars: dict[str, str] = {}
+    subparser_parent: dict[str, str] = {}
     cmds: dict[str, dict] = {}
+
+    # Pass 1: discover add_parser and add_subparsers assignments in source order
+    for _ in range(2):
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+                tgt = node.targets[0].id
+                val = node.value
+                if isinstance(val, ast.Call) and isinstance(val.func, ast.Attribute):
+                    if val.func.attr == "add_subparsers" and isinstance(val.func.value, ast.Name):
+                        parent_cmd = parser_vars.get(val.func.value.id, "")
+                        if parent_cmd:
+                            subparser_parent[tgt] = parent_cmd
+                    elif val.func.attr == "add_parser" and val.args and isinstance(val.args[0], ast.Constant) and isinstance(val.args[0].value, str):
+                        owner = val.func.value.id if isinstance(val.func.value, ast.Name) else ""
+                        prefix = subparser_parent.get(owner, "")
+                        qname = f"{prefix} {val.args[0].value}".strip()
+                        parser_vars[tgt] = qname
+
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call):
             continue
@@ -39,9 +60,12 @@ def parse_cli() -> list[dict]:
             continue
         if not node.args or not isinstance(node.args[0], ast.Constant):
             continue
-        cmd = node.args[0].value
-        if not isinstance(cmd, str):
+        raw_cmd = node.args[0].value
+        if not isinstance(raw_cmd, str):
             continue
+        owner = fn.value.id if isinstance(fn, ast.Attribute) and isinstance(fn.value, ast.Name) else ""
+        prefix = subparser_parent.get(owner, "")
+        cmd = f"{prefix} {raw_cmd}".strip()
         help_text = ""
         for kw in node.keywords:
             if kw.arg == "help" and isinstance(kw.value, ast.Constant):
@@ -49,17 +73,6 @@ def parse_cli() -> list[dict]:
         entry = cmds.setdefault(cmd, {"name": cmd, "help": help_text, "args": []})
         if help_text:
             entry["help"] = help_text
-    # arguments: collect add_argument calls grouped by the parser variable they attach to
-    parser_vars: dict[str, str] = {}
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Assign) and len(node.targets) == 1:
-            tgt = node.targets[0]
-            val = node.value
-            if isinstance(tgt, ast.Name) and isinstance(val, ast.Call):
-                fn = val.func
-                if getattr(fn, "attr", getattr(fn, "id", "")) == "add_parser" and val.args:
-                    if isinstance(val.args[0], ast.Constant) and isinstance(val.args[0].value, str):
-                        parser_vars[tgt.id] = val.args[0].value
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call):
             continue
