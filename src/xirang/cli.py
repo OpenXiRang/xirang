@@ -1253,7 +1253,22 @@ def cmd_tui(args) -> int:
         TargetBudget("pdksky130", "um2", 95000.0, 3.4, 50.0, 48, 66),
         TargetBudget("pdkihp130", "um2", 88000.0, 2.9, 80.0, 48, 66),
         TargetBudget("fpgatarget", "LUT4", 2100.0, 12.0, 50.0, 48, 73),
+        TargetBudget("fpgatarget:pi-zn020", "LUT6", 1420.0, 18.0, 50.0, 48, 125),
+        TargetBudget("fpgatarget:ax7203", "LUT6", 1420.0, 24.0, 200.0, 48, 285),
     ]
+    board_path = getattr(args, "board", None)
+    if board_path:
+        bp = pathlib.Path(board_path)
+        if not bp.is_file():
+            raise Bad(f"找不到 FPGA 板卡描述文件：{bp}")
+        bdoc = yaml.safe_load(bp.read_text(encoding="utf-8")) or {}
+        bname = str(bdoc.get("board") or bp.stem)
+        res_map = bdoc.get("resources") or {}
+        bunit = "LUT6" if "lut6" in res_map else "LUT4"
+        bclks = bdoc.get("clocks") or [{"mhz": 100.0}]
+        bmhz = float(bclks[0].get("mhz", 100.0)) if isinstance(bclks[0], dict) else 100.0
+        bio = int(res_map.get("io", 128))
+        budgets.append(TargetBudget(f"board:{bname}", bunit, 1420.0, 20.0, bmhz, 48, bio))
     instances: list[InstanceBudget] | None = None
     try:
         search = find.roots(args.path)
@@ -1444,7 +1459,8 @@ def main(argv=None) -> int:
     try:
         _ver = _pkg_version("xirang")
     except PackageNotFoundError:
-        _ver = "0.7.4"
+        from xirang.core import VERSION
+        _ver = VERSION
     ap = argparse.ArgumentParser(prog=pathlib.Path(sys.argv[0]).name or "xirang",
                                  description="XiRang / 息壤")
     ap.add_argument("-V", "--version", action="version", version=f"%(prog)s {_ver}")
@@ -1718,6 +1734,7 @@ def main(argv=None) -> int:
     tu_p = sub.add_parser("tui", help="多目标面积功耗预算工作台")
     common(tu_p)
     tu_p.add_argument("--html", help="导出本地离线 HTML 预算页路径")
+    tu_p.add_argument("--board", help="可选自定义 FPGA 板卡描述 YAML 文件")
     tu_p.set_defaults(fn=cmd_tui)
 
     pr_p = sub.add_parser("padring", help="导出四边焊盘环 SV/DEF、SDC/UPF、BSDL 与 KiCad 符号")

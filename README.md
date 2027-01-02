@@ -2,7 +2,7 @@
 
 <img src="docs/banner.svg" width="382" alt="息壤 XiRang">
 
-<a href="https://pypi.org/project/xirang/"><img alt="pypi" src="https://img.shields.io/badge/pypi%200.7.4-3B4252?style=flat-square"></a>
+<a href="https://pypi.org/project/xirang/"><img alt="pypi" src="https://img.shields.io/badge/pypi%200.7.5-3B4252?style=flat-square"></a>
 <a href="pyproject.toml"><img alt="python" src="https://img.shields.io/badge/python%203.14+-2E3440?style=flat-square"></a>
 <a href="https://github.com/OpenXiRang/xrspec"><img alt="spec" src="https://img.shields.io/badge/spec%20v2.1.0-4C6A92?style=flat-square"></a>
 <a href="LICENSE-MIT"><img alt="MIT" src="https://img.shields.io/badge/MIT-5E81AC?style=flat-square"></a>

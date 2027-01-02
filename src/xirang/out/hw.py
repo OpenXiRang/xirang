@@ -18,13 +18,13 @@ from .target import Ctx, target
 from .view import endpoints
 
 
-def _load_pinout_override(ctx: Ctx) -> tuple[dict[str, dict], str]:
-    """读取 `pinout.from:`（ECOS pad-ring.json 或 pinout.yaml），返回 net -> 条目。"""
+def _load_pinout_doc(ctx: Ctx) -> tuple[dict[str, dict], dict, str]:
+    """读取 `pinout.from:`（ECOS pad-ring.json、平铺 pinout.yaml 或声明式 FPGA 板卡 YAML）。"""
     top = ctx.pkgs.get(ctx.res.top)
     po = top.pinout() if top else {}
     src = po.get("from")
     if not src:
-        return {}, "Reference pinout (deterministic)"
+        return {}, {}, "Reference pinout (deterministic)"
     p = pathlib.Path(src)
     if not p.is_absolute() and top is not None:
         p = (top.root / p).resolve()
@@ -44,26 +44,102 @@ def _load_pinout_override(ctx: Ctx) -> tuple[dict[str, dict], str]:
                     "direction": pad.get("direction") or "",
                     "type": pad.get("type") or "signal",
                 }
-        return out, f"{p.name}"
+        return out, {}, f"{p.name}"
     data = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
-    out = {}
+    out: dict[str, dict] = {}
+    meta: dict = {}
+    if isinstance(data, dict) and isinstance(data.get("pins"), dict):
+        meta = {k: v for k, v in data.items() if k != "pins"}
+        def_io = str(data.get("default_iostandard") or "")
+        for net, spec in data["pins"].items():
+            if isinstance(spec, dict):
+                out[str(net)] = {
+                    "pin": str(spec.get("pin") or ""),
+                    "pad_cell": str(spec.get("pad_cell") or ""),
+                    "direction": str(spec.get("direction") or ""),
+                    "type": str(spec.get("type") or "signal"),
+                    "iostandard": str(spec.get("iostandard") or def_io),
+                    "pullup": bool(spec.get("pullup", False)),
+                    "slew": str(spec.get("slew") or ""),
+                    "drive": spec.get("drive"),
+                }
+            else:
+                out[str(net)] = {
+                    "pin": str(spec),
+                    "pad_cell": "",
+                    "direction": "",
+                    "type": "signal",
+                    "iostandard": def_io,
+                    "pullup": False,
+                    "slew": "",
+                    "drive": None,
+                }
+        return out, meta, f"{p.name}"
     for net, pin in data.items():
-        out[str(net)] = {"pin": str(pin), "pad_cell": "", "direction": "", "type": "signal"}
-    return out, f"{p.name}"
+        if isinstance(pin, dict):
+            out[str(net)] = {
+                "pin": str(pin.get("pin") or ""),
+                "pad_cell": str(pin.get("pad_cell") or ""),
+                "direction": str(pin.get("direction") or ""),
+                "type": str(pin.get("type") or "signal"),
+                "iostandard": str(pin.get("iostandard") or ""),
+                "pullup": bool(pin.get("pullup", False)),
+                "slew": str(pin.get("slew") or ""),
+                "drive": pin.get("drive"),
+            }
+        else:
+            out[str(net)] = {
+                "pin": str(pin), "pad_cell": "", "direction": "", "type": "signal",
+                "iostandard": "", "pullup": False, "slew": "", "drive": None,
+            }
+    return out, meta, f"{p.name}"
+
+
+def _load_pinout_override(ctx: Ctx) -> tuple[dict[str, dict], str]:
+    """兼容接口：返回 (net -> 条目, 来源描述)。"""
+    ov, _, src = _load_pinout_doc(ctx)
+    return ov, src
+
+
+def board_meta_of(ctx: Ctx) -> dict:
+    """读取 `pinout.from:` 携带的声明式板卡元信息（part/clocks/bitstream/resources）。"""
+    _, meta, _ = _load_pinout_doc(ctx)
+    return meta
 
 
 def pinout_of(ctx: Ctx) -> tuple[list[dict], str]:
-    """生成确定性参考引脚表：支持实例级显式 `pins:` 指定、剩余引脚自动自由分配，以及 `pinout.from:` 覆盖。"""
-    overrides, source = _load_pinout_override(ctx)
-    used: dict[str, str] = {"1": "clk", "2": "rst_n"}
-    rows: list[dict] = [
-        {"pin": "1", "net": "clk", "ip": "system", "direction": "input",
-         "pad_cell": "tc_io_xtl_pad", "kind": "clock", "note": "system clock",
-         "allocation": "system", "modes": []},
-        {"pin": "2", "net": "rst_n", "ip": "system", "direction": "input",
-         "pad_cell": "tc_io_in_pad", "kind": "reset", "note": "active-low reset",
-         "allocation": "system", "modes": []},
-    ]
+    """生成确定性参考引脚表：支持实例级显式 `pins:`、板卡 YAML BGA 管脚与 `pinout.from:` 覆盖。"""
+    overrides, meta, source = _load_pinout_doc(ctx)
+    def_io = str(meta.get("default_iostandard") or "")
+    used: dict[str, str] = {}
+    rows: list[dict] = []
+
+    def _add_sys(net: str, default_pin: str, pad_cell: str, kind: str, note: str) -> None:
+        ov = overrides.get(net) or {}
+        pin_no = str(ov["pin"]) if ov.get("pin") else default_pin
+        if pin_no in used:
+            raise Bad(f"XR-PIN-001 物理引脚号 {pin_no} 被多个信号重复占用：{used[pin_no]} 与 {net}")
+        used[pin_no] = net
+        rows.append({
+            "pin": pin_no, "net": net, "ip": "system",
+            "direction": ov.get("direction") or "input",
+            "pad_cell": ov.get("pad_cell") or pad_cell,
+            "kind": kind, "note": note,
+            "allocation": "imported" if ov.get("pin") else "system",
+            "modes": [],
+            "iostandard": ov.get("iostandard") or def_io,
+            "pullup": bool(ov.get("pullup", False)),
+            "slew": ov.get("slew") or "",
+            "drive": ov.get("drive"),
+        })
+
+    if "sys_clk_p" in overrides and "clk" not in overrides:
+        _add_sys("sys_clk_p", "1", "tc_io_xtl_pad", "clock", "differential system clock (+)")
+        if "sys_clk_n" in overrides:
+            _add_sys("sys_clk_n", "3", "tc_io_xtl_pad", "clock", "differential system clock (-)")
+    else:
+        _add_sys("clk", "1", "tc_io_xtl_pad", "clock", "system clock")
+    _add_sys("rst_n", "2", "tc_io_in_pad", "reset", "active-low reset")
 
     pending: list[dict] = []
     for _, inst in ctx.res.walk():
@@ -78,7 +154,7 @@ def pinout_of(ctx: Ctx) -> tuple[list[dict], str]:
             net = f"{inst.name}_{ep_name}" if len(ctx.res.instances) > 1 else ep_name
             direction = "output" if shape.startswith("event/") else "bidirectional"
             pad_cell = "tc_io_out_pad" if direction == "output" else "tc_io_inout_pad"
-            ov = overrides.get(net)
+            ov = overrides.get(net) or overrides.get(ep_name)
             exp_pin = pmap.get(ep_name) or pmap.get(net)
             pin_no = None
             alloc = "auto"
@@ -108,6 +184,10 @@ def pinout_of(ctx: Ctx) -> tuple[list[dict], str]:
                 "note": note,
                 "allocation": alloc,
                 "modes": pmodes if shape.startswith("phys/") else [],
+                "iostandard": (ov or {}).get("iostandard") or def_io,
+                "pullup": bool((ov or {}).get("pullup", False)),
+                "slew": (ov or {}).get("slew") or "",
+                "drive": (ov or {}).get("drive"),
             })
 
     for pwr_net, pwr_type in (("VDD", "power"), ("VSS", "ground"), ("VDDIO", "power"), ("VSSIO", "ground")):

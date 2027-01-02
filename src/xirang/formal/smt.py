@@ -5,6 +5,7 @@ import copy
 import pathlib
 import shutil
 import subprocess
+import time
 from typing import Any
 
 from xirang.core.tick import AsyncTickMachine, Expr, TickModule
@@ -522,3 +523,89 @@ def check_async_interleaving_z3(
         if not ok:
             out["ok"] = False
     return out
+
+
+def _count_expr_nodes(expr: Expr) -> int:
+    return 1 + sum(_count_expr_nodes(a) for a in expr.args if isinstance(a, Expr))
+
+
+def benchmark_solver_scaling(
+    mod: TickModule,
+    depths: tuple[int, ...] = (1, 2, 4, 8, 16, 32),
+    timeout_s: float = 30.0,
+) -> dict[str, Any]:
+    """Measure incremental Bitwuzla vs Z3 BMC & k-induction wall-clock scaling across depths."""
+    z3 = _load_z3()
+    if z3 is None:
+        return {"ok": False, "reason": "z3 not available"}
+    wf_errs = mod.check_well_formed()
+    if wf_errs:
+        return {"ok": False, "errors": wf_errs}
+
+    nv = check_non_vacuity(mod, depth=min(2, max(1, depths[0])))
+    state_bits = sum(st.width for st in mod.states)
+    comb_nodes = sum(_count_expr_nodes(e) for e in mod.wires.values())
+    comb_nodes += sum(_count_expr_nodes(e) for e in mod.next_state.values())
+    comb_nodes += sum(_count_expr_nodes(e) for e in mod.output_exprs.values())
+    has_bw = find_bitwuzla() is not None
+
+    rows: list[dict[str, Any]] = []
+    consistent = True
+    for k in depths:
+        t0 = time.perf_counter()
+        z3_res = check_properties_z3(mod, depth=k, engine="z3")
+        z3_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+
+        bw_ms: float | None = None
+        bw_ok: bool | None = None
+        if has_bw:
+            t1 = time.perf_counter()
+            bw_res = check_properties_z3(mod, depth=k, engine="bitwuzla")
+            bw_ms = round((time.perf_counter() - t1) * 1000.0, 2)
+            bw_ok = bool(bw_res["ok"])
+            if bw_ok != bool(z3_res["ok"]):
+                consistent = False
+
+        speedup = round(z3_ms / bw_ms, 2) if (bw_ms and bw_ms > 0) else None
+        rows.append({
+            "k": int(k),
+            "z3_ok": bool(z3_res["ok"]),
+            "z3_ms": z3_ms,
+            "bitwuzla_ok": bw_ok,
+            "bitwuzla_ms": bw_ms,
+            "speedup_z3_over_bw": speedup,
+        })
+        if z3_ms / 1000.0 > timeout_s or (bw_ms is not None and bw_ms / 1000.0 > timeout_s):
+            break
+
+    tk0 = time.perf_counter()
+    kind_z3 = check_properties_kinduct(mod, k=min(4, depths[-1]), engine="z3")
+    kind_z3_ms = round((time.perf_counter() - tk0) * 1000.0, 2)
+    kind_bw_ok: bool | None = None
+    kind_bw_ms: float | None = None
+    if has_bw:
+        tk1 = time.perf_counter()
+        kind_bw = check_properties_kinduct(mod, k=min(4, depths[-1]), engine="bitwuzla")
+        kind_bw_ms = round((time.perf_counter() - tk1) * 1000.0, 2)
+        kind_bw_ok = bool(kind_bw["ok"])
+        if kind_bw_ok != bool(kind_z3["ok"]):
+            consistent = False
+
+    return {
+        "ok": bool(nv.get("ok")) and consistent and all(r["z3_ok"] for r in rows),
+        "module": mod.name,
+        "state_bits": state_bits,
+        "comb_nodes": comb_nodes,
+        "mem_count": len(mod.memories),
+        "non_vacuous": bool(nv.get("ok")),
+        "verdict_consistent": consistent,
+        "has_bitwuzla": has_bw,
+        "scaling": rows,
+        "kinduct": {
+            "k": min(4, depths[-1]),
+            "z3_ok": bool(kind_z3["ok"]),
+            "z3_ms": kind_z3_ms,
+            "bitwuzla_ok": kind_bw_ok,
+            "bitwuzla_ms": kind_bw_ms,
+        },
+    }

@@ -26,6 +26,7 @@ from xirang.out.shoumu import (
     render_tests,
 )
 from xirang.out.target import Ctx
+from xirang.core import VERSION
 from xirang.core.resolve import resolve
 from xirang.out import kconf
 from xirang.ws import find, manifest as wsman
@@ -35,7 +36,7 @@ def _ver() -> str:
     try:
         return pkg_version("xirang")
     except PackageNotFoundError:
-        return "0.7.3"
+        return VERSION
 
 
 def _resolve_ctx(args: argparse.Namespace) -> Ctx:

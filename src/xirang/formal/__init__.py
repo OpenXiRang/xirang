@@ -13,9 +13,16 @@ from .equiv import (
     run_yosys_equiv,
     verify_tickir_roundtrip_equiv,
 )
-from .lean4 import LeanBundle, emit_lean4_bundle, emit_lean4_module
+from .lean4 import (
+    LeanBundle,
+    emit_coh_dir_lean,
+    emit_lean4_bundle,
+    emit_lean4_module,
+    emit_ooo_rob_lean,
+)
 from .lift import find_yosys, lift_rtlil_json, lift_verilog_to_tickir
 from .smt import (
+    benchmark_solver_scaling,
     check_async_interleaving_z3,
     check_non_vacuity,
     check_properties_kinduct,
@@ -34,6 +41,9 @@ from .theorems import (
 
 __all__ = [
     "LeanBundle",
+    "benchmark_solver_scaling",
+    "emit_coh_dir_lean",
+    "emit_ooo_rob_lean",
     "check_async_interleaving_z3",
     "check_equiv_z3",
     "check_non_vacuity",
