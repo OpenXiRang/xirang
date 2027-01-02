@@ -710,6 +710,10 @@ export default [
       {
         "flags": "--html",
         "help": "导出本地离线 HTML 预算页路径"
+      },
+      {
+        "flags": "--board",
+        "help": "可选自定义 FPGA 板卡描述 YAML 文件"
       }
     ],
     "help": "多目标面积功耗预算工作台",

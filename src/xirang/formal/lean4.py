@@ -784,10 +784,11 @@ end OxrLean.BurchDill
 
 def emit_coh_dir_lean() -> str:
     """Emit OxrLean.CohDir: 4-sharer MESI coherence directory spec & unbounded refinement framework."""
-    return r"""/-!
+    return r"""import Std.Tactic.BVDecide
+
+/-!
 # OxrLean.CohDir - Multi-Core CohBus MESI Directory Refinement Framework (kernel-checked, complete)
 -/
-import Std.Tactic.BVDecide
 
 namespace OxrLean.CohDir
 
@@ -915,10 +916,11 @@ end OxrLean.CohDir
 
 def emit_ooo_rob_lean() -> str:
     """Emit OxrLean.OooRob: dual-bank 2-stage retiring & checkpointed ROB refinement framework."""
-    return r"""/-!
+    return r"""import Std.Tactic.BVDecide
+
+/-!
 # OxrLean.OooRob - Out-of-Order Dual-Bank 2-Stage Retiring & Checkpointed ROB Refinement (kernel-checked, complete)
 -/
-import Std.Tactic.BVDecide
 
 namespace OxrLean.OooRob
 
@@ -927,6 +929,7 @@ namespace OxrLean.OooRob
     even/odd banks and never collides with Stage-C1 retiring slots (head, head+1). -/
 theorem dualBank_alloc_retire_disjoint (head tail occ : BitVec 5)
     (h_rel : tail = head + occ)
+    (h_lo  : BitVec.ule 2#5 occ = true)
     (h_occ : BitVec.ule occ 30#5 = true) :
     let a0 := tail
     let a1 := tail + 1#5
@@ -1087,7 +1090,9 @@ def emit_lean4_bundle(mod: TickModule, out_dir: pathlib.Path) -> LeanBundle:
     sim_main.write_text(
         f"import OxrLean.{mname}\n"
         f"import OxrLean.AbiLaws\n"
-        f"import OxrLean.SailRiscv\n\n"
+        f"import OxrLean.SailRiscv\n"
+        f"import OxrLean.CohDir\n"
+        f"import OxrLean.OooRob\n\n"
         f"def main (args : List String) : IO Unit := do\n"
         f"  let steps := (args.head?.bind String.toNat?).getD 4\n"
         f"  let mut st := OxrLean.{mname}.initState\n"

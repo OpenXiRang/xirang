@@ -1814,6 +1814,20 @@ export default [
     "pkg": "xirang"
   },
   {
+    "doc": "Emit OxrLean.CohDir: 4-sharer MESI coherence directory spec & unbounded refinement framework.",
+    "kind": "function",
+    "module": "xirang.formal.lean4",
+    "name": "emit_coh_dir_lean",
+    "pkg": "xirang"
+  },
+  {
+    "doc": "Emit OxrLean.OooRob: dual-bank 2-stage retiring & checkpointed ROB refinement framework.",
+    "kind": "function",
+    "module": "xirang.formal.lean4",
+    "name": "emit_ooo_rob_lean",
+    "pkg": "xirang"
+  },
+  {
     "doc": "",
     "kind": "class",
     "module": "xirang.formal.lean4",
@@ -1888,6 +1902,13 @@ export default [
     "kind": "function",
     "module": "xirang.formal.smt",
     "name": "check_async_interleaving_z3",
+    "pkg": "xirang"
+  },
+  {
+    "doc": "Measure incremental Bitwuzla vs Z3 BMC & k-induction wall-clock scaling across depths.",
+    "kind": "function",
+    "module": "xirang.formal.smt",
+    "name": "benchmark_solver_scaling",
     "pkg": "xirang"
   },
   {
@@ -2682,7 +2703,14 @@ export default [
     "pkg": "xirang"
   },
   {
-    "doc": "生成确定性参考引脚表：支持实例级显式 `pins:` 指定、剩余引脚自动自由分配，以及 `pinout.from:` 覆盖。",
+    "doc": "读取 `pinout.from:` 携带的声明式板卡元信息（part/clocks/bitstream/resources）。",
+    "kind": "function",
+    "module": "xirang.out.hw",
+    "name": "board_meta_of",
+    "pkg": "xirang"
+  },
+  {
+    "doc": "生成确定性参考引脚表：支持实例级显式 `pins:`、板卡 YAML BGA 管脚与 `pinout.from:` 覆盖。",
     "kind": "function",
     "module": "xirang.out.hw",
     "name": "pinout_of",
