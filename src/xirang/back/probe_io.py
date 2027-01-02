@@ -147,6 +147,130 @@ class UartRescueTransport:
         self._xfer(f"W {addr & ~3:08x} {value & 0xFFFFFFFF:08x}")
 
 
+
+
+class RemoteBitbangDmiTransport:
+    """IEEE 1149.1 JTAG TAP over OpenOCD remote_bitbang TCP driving RISC-V DMI (IR=0x11)."""
+
+    IR_IDCODE = 0x01
+    IR_DMI = 0x11
+
+    def __init__(
+        self,
+        host: str = "127.0.0.1",
+        port: int = 9824,
+        ir_len: int = 5,
+        timeout: float = 10.0,
+    ) -> None:
+        self.host = host
+        self.port = port
+        self.ir_len = ir_len
+        self.timeout = timeout
+        self._sock: socket.socket | None = None
+
+    def __enter__(self) -> RemoteBitbangDmiTransport:
+        self._sock = socket.create_connection((self.host, self.port), timeout=self.timeout)
+        self._sock.settimeout(self.timeout)
+        self.reset_tap()
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
+        if self._sock is not None:
+            try:
+                self._sock.sendall(b"Q")
+            except OSError:
+                pass
+            try:
+                self._sock.close()
+            finally:
+                self._sock = None
+
+    def _send(self, seq: bytes) -> None:
+        if self._sock is None:
+            raise RuntimeError("RemoteBitbangDmiTransport is closed")
+        self._sock.sendall(seq)
+
+    def _clock(self, tms: int, tdi: int, sample: bool = False) -> int:
+        lo = ord("0") + ((tms & 1) << 1) + (tdi & 1)
+        hi = ord("4") + ((tms & 1) << 1) + (tdi & 1)
+        if not sample:
+            self._send(bytes([lo, hi]))
+            return 0
+        self._send(bytes([lo, ord("R"), hi]))
+        while True:
+            ch = self._sock.recv(1) if self._sock else b""
+            if not ch:
+                raise ConnectionError("remote_bitbang socket closed while reading TDO")
+            if ch in (b"0", b"1"):
+                return 1 if ch == b"1" else 0
+
+    def reset_tap(self) -> None:
+        for _ in range(5):
+            self._clock(1, 0)
+        self._clock(0, 0)  # Run-Test/Idle
+
+    def shift_ir(self, val: int) -> int:
+        # RTI -> Select-DR -> Select-IR -> Capture-IR -> Shift-IR
+        self._clock(1, 0)
+        self._clock(1, 0)
+        self._clock(0, 0)
+        self._clock(0, 0)
+        out = 0
+        for i in range(self.ir_len):
+            bit = self._clock(1 if i == self.ir_len - 1 else 0, (val >> i) & 1, sample=True)
+            out |= bit << i
+        # Exit1-IR -> Update-IR -> RTI
+        self._clock(1, 0)
+        self._clock(0, 0)
+        return out
+
+    def shift_dr(self, val: int, width: int) -> int:
+        # RTI -> Select-DR -> Capture-DR -> Shift-DR
+        self._clock(1, 0)
+        self._clock(0, 0)
+        self._clock(0, 0)
+        out = 0
+        for i in range(width):
+            bit = self._clock(1 if i == width - 1 else 0, (val >> i) & 1, sample=True)
+            out |= bit << i
+        # Exit1-DR -> Update-DR -> RTI
+        self._clock(1, 0)
+        self._clock(0, 0)
+        return out
+
+    def read_idcode(self) -> int:
+        self.shift_ir(self.IR_IDCODE)
+        return self.shift_dr(0, 32) & 0xFFFFFFFF
+
+    def dmi_xfer(self, dmi_addr: int, data: int, op: int, idle_cycles: int = 4) -> tuple[int, int]:
+        self.shift_ir(self.IR_DMI)
+        req = ((dmi_addr & 0x7F) << 34) | ((data & 0xFFFFFFFF) << 2) | (op & 0x3)
+        self.shift_dr(req, 41)
+        for _ in range(idle_cycles):
+            self._clock(0, 0)
+        rsp = self.shift_dr(0, 41)
+        return (rsp >> 2) & 0xFFFFFFFF, rsp & 0x3
+
+    def _to_dmi_addr(self, addr: int) -> int:
+        return (addr >> 2) & 0x7F if addr >= 0x80 else (addr & 0x7F)
+
+    def read32(self, addr: int) -> int:
+        val, status = self.dmi_xfer(self._to_dmi_addr(addr), 0, 1)
+        if status != 0:
+            raise RuntimeError(f"DMI read error addr={addr:#x} status={status}")
+        return val
+
+    def write32(self, addr: int, value: int) -> None:
+        _, status = self.dmi_xfer(self._to_dmi_addr(addr), value & 0xFFFFFFFF, 2)
+        if status != 0:
+            raise RuntimeError(f"DMI write error addr={addr:#x} status={status}")
+
+
 def open_transport(uri: str, initial: dict[int, int] | None = None) -> ProbeTransport:
     """Parse loopback | openocd://host:port | uart://host:port transport URIs."""
     if uri == "loopback":
@@ -159,4 +283,8 @@ def open_transport(uri: str, initial: dict[int, int] | None = None) -> ProbeTran
         hp = uri.removeprefix("uart://")
         host, _, port_s = hp.partition(":")
         return UartRescueTransport(host or "127.0.0.1", int(port_s) if port_s else 7777)
+    if uri.startswith("rbb://"):
+        hp = uri.removeprefix("rbb://")
+        host, _, port_s = hp.partition(":")
+        return RemoteBitbangDmiTransport(host or "127.0.0.1", int(port_s) if port_s else 9824)
     raise ValueError(f"Unsupported probe transport URI: {uri}")

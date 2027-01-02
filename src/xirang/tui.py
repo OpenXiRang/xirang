@@ -5,6 +5,8 @@ import html
 import json
 from dataclasses import dataclass, field
 
+from xirang.core import VERSION
+
 
 @dataclass(frozen=True, slots=True)
 class TargetBudget:
@@ -57,7 +59,7 @@ class BudgetViewModel:
 
     def render_ansi(self) -> str:
         lines = [
-            f"XiRang Budget Workbench — {self.chip}",
+            f"XiRang Budget Workbench - {self.chip}",
             f"{'Target':<12} | {'Area':>14} | {'Power':>8} | {'Fmax':>9} | {'Pads':>7}",
             "-" * 60,
         ]
@@ -145,7 +147,7 @@ class BudgetViewModel:
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{html.escape(self.chip)} — XiRang Budget</title>
+<title>{html.escape(self.chip)} - XiRang Budget</title>
 <style>
 :root {{ --bg:#f5f3ee; --fg:#1d1e22; --card:#ffffff; --line:#d6d0c4; --acc:#245d50; --muted:#5a5d63; --warn:#b45309; }}
 @media (prefers-color-scheme: dark) {{
@@ -204,6 +206,19 @@ footer {{ margin-top:14px; font-size:12px; color:var(--muted); display:flex; jus
     <button class="btn" type="button" onclick="setTheme('light')" data-t="light">Light</button>
     <button class="btn" type="button" onclick="setTheme('dark')" data-t="dark">Dark</button>
     <button class="btn" type="button" onclick="setTheme('scheduled')" data-t="scheduled">Auto</button>
+    <select class="btn" id="boardSel" onchange="recompute()" aria-label="Board">
+      <option value="ecp5-85f">ECP5-85F (83.6K LUT4)</option>
+      <option value="pi-zn020">ALINX PI-ZN020 (53.2K LUT6)</option>
+      <option value="ax7203" selected>ALINX AX7203 (134.6K LUT6)</option>
+    </select>
+    <select class="btn" id="tzSel" onchange="applyTz()" aria-label="Timezone">
+      <option value="auto">Auto TZ</option>
+      <option value="UTC">UTC</option>
+      <option value="Asia/Shanghai">Asia/Shanghai</option>
+      <option value="Asia/Tokyo">Asia/Tokyo</option>
+      <option value="America/Los_Angeles">America/Los_Angeles</option>
+      <option value="Europe/London">Europe/London</option>
+    </select>
     <button class="btn" type="button" onclick="toggleLang()" id="langBtn">中文 / EN</button>
   </div>
 </header>
@@ -221,7 +236,7 @@ footer {{ margin-top:14px; font-size:12px; color:var(--muted); display:flex; jus
         <tbody id="budgetRows">{rows}</tbody>
       </table>
     </div>
-    <footer><span id="tzInfo"></span><span id="mapStatus" class="badge-ok">ADDR: OK</span><span id="paramStatus" class="badge-ok">XR-PARAM-001: OK</span><span>OpenXiRang v0.6.0</span></footer>
+    <footer><span id="tzInfo"></span><span id="mapStatus" class="badge-ok">ADDR: OK</span><span id="paramStatus" class="badge-ok">XR-PARAM-001: OK</span><span>OpenXiRang v{VERSION}</span></footer>
   </div>
 </main>
 <script>
@@ -341,7 +356,12 @@ document.addEventListener("keydown", e => {{
 setTheme(sessionStorage.getItem("xr_theme") || "system");
 applyLang();
 recompute();
-document.getElementById("tzInfo").textContent = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+function applyTz() {{
+  const sel = document.getElementById("tzSel");
+  const v = (sel && sel.value && sel.value !== "auto") ? sel.value : (Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC");
+  document.getElementById("tzInfo").textContent = v;
+}}
+applyTz();
 </script>
 </body>
 </html>

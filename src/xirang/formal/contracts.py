@@ -548,6 +548,7 @@ def verify_workspace_formal(
     total_regs = 0
     total_fields = 0
     total_sigma_pairs = 0
+    total_sigma_decls = 0
 
     for pdir in pkg_dirs:
         ip_doc = yaml.safe_load((pdir / "ip.yaml").read_text(encoding="utf-8")) or {}
@@ -564,6 +565,7 @@ def verify_workspace_formal(
         total_regs += int(r_reg.get("registers_proved", 0))
         total_fields += int(r_reg.get("fields_proved", 0))
         total_sigma_pairs += int(r_sched.get("checked_pairs", 0))
+        total_sigma_decls += int(r_sched.get("sigma_decls", 0))
         pname = str(ip_doc.get("name") or pdir.name)
         pkg_reports[pname] = {
             "ok": p_ok,
@@ -581,5 +583,6 @@ def verify_workspace_formal(
         "registers_proved": total_regs,
         "fields_proved": total_fields,
         "sigma_pairs_checked": total_sigma_pairs,
+        "sigma_decls_checked": total_sigma_decls,
         "packages": pkg_reports,
     }

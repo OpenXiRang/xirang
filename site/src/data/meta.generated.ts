@@ -2,22 +2,70 @@
 export default {
   "contracts": [
     {
+      "id": "B1",
+      "name": "TechABI",
+      "what": "Decoupled PDK/FPGA/AMS/RF leaf sockets and 6/7-view port isomorphism checks.",
+      "where": "xirang.gen.macro_parity"
+    },
+    {
       "id": "B2",
       "name": "PolyglotABI",
       "what": "Project frozen contracts into 11 native HCL/HDL interface headers.",
-      "where": "xirang-gen/polyglot.py"
+      "where": "xirang.gen.polyglot"
+    },
+    {
+      "id": "B3",
+      "name": "ChanABI",
+      "what": "ZeroWait/Elastic/Credit channels and multi-clock Gray CDC interleaving proofs.",
+      "where": "xirang.formal.contracts"
+    },
+    {
+      "id": "B4",
+      "name": "BusABI",
+      "what": "Bus/MemBus/CohBus narrow waist with 6 protocol wire codecs.",
+      "where": "xirang.solve.diplomacy_fp"
+    },
+    {
+      "id": "B5",
+      "name": "FabricABI",
+      "what": "Monotone lattice Diplomacy negotiation and multi-VC GALS NoC synthesis.",
+      "where": "xirang.solve.noc"
+    },
+    {
+      "id": "B6",
+      "name": "SocketABI",
+      "what": "CoreSocket/AccelSocket, DMI debug split, MBIST, Padring, and UPF clamping.",
+      "where": "xirang.gen.padring_emit"
+    },
+    {
+      "id": "B7",
+      "name": "VerifyWorldABI",
+      "what": "AssemblyIR x TickIR SMT k-induction and zero-shadow Lean 4 proof extraction.",
+      "where": "xirang.formal.lean4"
     },
     {
       "id": "B8",
       "name": "PriceABI",
-      "what": "Per-target calibration tables, cost vectors and leave-one-out falsification.",
-      "where": "xirang-area/price.py"
+      "what": "Multi-target PDK (Sky130/IHP130/ICS55), ECP5, and Xilinx xc7 calibration curves.",
+      "where": "xirang.area.price"
+    },
+    {
+      "id": "B9",
+      "name": "SchedOrdABI",
+      "what": "Two-phase async-before-sync cut solver and multi-domain SDC/XDC projection.",
+      "where": "xirang.solve.cdc_rdc_power"
     },
     {
       "id": "B10",
       "name": "ConfigClosureABI",
-      "what": "Read back generated RTL to verify register resets match the manifest.",
-      "where": "xirang-gen/check.py"
+      "what": "Dual-barrier config closure, SHA-256 lockfiles, and RTL reset verification.",
+      "where": "xirang.gen.check"
+    },
+    {
+      "id": "B11",
+      "name": "PhyLinkABI",
+      "what": "Universal 3-language SerDes PCS/PMA/DSP and DFI 4.0/5.0 memory PHY contracts.",
+      "where": "xirang.out.constraints"
     }
   ],
   "langs": [
@@ -50,7 +98,7 @@ export default {
   "packages": [
     "xirang"
   ],
-  "version": "0.6.0",
+  "version": "0.7.6",
   "waist": [
     "ChanABI",
     "BusABI",

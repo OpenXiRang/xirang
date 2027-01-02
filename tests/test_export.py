@@ -16,7 +16,7 @@ import pytest
 import yaml
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]
-                       / "packages/xirang-out/src"))
+                       / "packages/xirang.out/src"))
 
 from xirang.out import rdl as rdlmod      # noqa: E402
 from xirang.out.regview import Reg        # noqa: E402

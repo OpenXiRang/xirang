@@ -93,7 +93,7 @@ def main() -> int:
             except Exception as e:
                 bad.append(f"slow_when: true 时 wrap._shape 出错：{type(e).__name__} {e}")
 
-    for f in sorted((ROOT / "xirang-gen" / "src").rglob("*.py")):
+    for f in sorted((ROOT / "xirang.gen" / "src").rglob("*.py")):
         txt = f.read_text(encoding="utf-8")
         if re.search(r"slow_when[\"']\]\]|values\[sw\]", txt):
             bad.append(f"{f.name} 还在自己按 slow_when 取旋钮，没走 slow_ctrl")

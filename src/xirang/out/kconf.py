@@ -1,10 +1,10 @@
 """Kconfig 的回程：`menuconfig` 改完的 `.config` 读回模型。
 
-去程在 `export.py`。名字**不可逆解**——`_sym` 用下划线拼接、把连字符也换成下划线、
+去程在 `export.py`。名字**不可逆解** - `_sym` 用下划线拼接、把连字符也换成下划线、
 还全大写，`SUB_GPIOA_NUMPINS` 切不出唯一解，`numPins` 也恢复不了驼峰。所以回来的
 时候不解析名字，而是把去程再走一遍、边走边查 `symtab` 那张表。
 
-解析 `.config` 交给 `kconfiglib`——它认得 `depends on`、range 与 choice 的语义，
+解析 `.config` 交给 `kconfiglib` - 它认得 `depends on`、range 与 choice 的语义，
 自己写一个只会在第一个 `depends` 上翻车。
 """
 import pathlib
@@ -25,7 +25,7 @@ def read(dotconfig, res: Resolved, pkgs) -> Resolved:
     try:
         import kconfiglib
     except ImportError as e:
-        raise Bad("读 .config 要 kconfiglib——把它加进 xirang-out 的依赖") from e
+        raise Bad("读 .config 要 kconfiglib - 把它加进 xirang 的依赖") from e
 
     dotconfig = pathlib.Path(dotconfig).resolve()
     if not dotconfig.is_file():

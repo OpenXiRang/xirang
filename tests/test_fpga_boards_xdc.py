@@ -48,7 +48,7 @@ def _make_demo_pkg(root: pathlib.Path, board_file: pathlib.Path) -> Ctx:
 
 
 def test_version_constant_and_ax7203_bga_xdc():
-    assert VERSION == "0.7.5"
+    assert VERSION == "0.7.6"
     with tempfile.TemporaryDirectory() as td:
         root = pathlib.Path(td)
         board = root / "alinx_ax7203.yaml"

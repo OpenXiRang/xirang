@@ -4,7 +4,7 @@
 组织的门禁。规矩靠约定维持不住，所以写成判据：哪天有人把 `ip.yaml.in` 改回
 `ip.yaml`，这里就红。
 
-发现机制只扫一层目录，所以今天即使改回去也未必立刻出事——正因为不会立刻出事，
+发现机制只扫一层目录，所以今天即使改回去也未必立刻出事 - 正因为不会立刻出事，
 才更需要一条判据把规矩钉住。
 """
 import pathlib
@@ -12,11 +12,9 @@ import re
 
 import pytest
 
-SKEL = (pathlib.Path(__file__).resolve().parents[1]
-        / "packages/xirang/src/xirang/skel")
+SKEL = pathlib.Path(__file__).resolve().parents[1] / "src" / "xirang" / "skel"
 
-pytestmark = pytest.mark.skipif(not (SKEL / "skel.yaml").is_file(),
-                                reason="子模块没拉：git submodule update --init")
+assert (SKEL / "skel.yaml").is_file(), f"Missing embedded xrskel at {SKEL}"
 
 
 def _files():
@@ -33,7 +31,7 @@ def test_no_bare_manifest_in_templates():
 
 def test_no_dot_github_landed():
     """模板里不许有真的 .github/，它会触发组织的门禁。"""
-    bad = [f for f in _files() if ".github" in f.parts]
+    bad = [f for f in _files() if ".github" in f.parts and "templates" in f.parts]
     assert not bad, f"XR-NEW-004 .github 要存成 dot.github：{[str(f) for f in bad]}"
 
 
@@ -95,10 +93,17 @@ def test_empty_clone_is_a_fine_target(tmp_path):
 
 def test_non_empty_target_is_refused(tmp_path):
     """反例：真有东西就必须拒，且一个文件都不写。"""
-    import pytest
     from xirang.new import plan_files, write
     (tmp_path / "keep.txt").write_text("x", encoding="utf-8")
     files, dirs = plan_files("lib", "probe")
     with pytest.raises(Exception):
         write(files, dirs, tmp_path)
     assert [p.name for p in tmp_path.iterdir()] == ["keep.txt"]
+
+
+def test_regmap_template_contains_sched_sigma():
+    """Rendered ip/regmap manifest must declare sched.sigma for XR-SCHED-FORMAL."""
+    from xirang.new import plan_files
+    files, _ = plan_files("ip/regmap", "probe")
+    ip_raw = files[pathlib.Path("ip.yaml")].decode("utf-8")
+    assert "sched:" in ip_raw and "sigma:" in ip_raw

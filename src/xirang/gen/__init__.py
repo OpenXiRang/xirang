@@ -1,4 +1,4 @@
-"""xirang-gen 初始化：向统一注册表注入多语言后端驱动。"""
+"""xirang.gen 初始化：向统一注册表注入多语言后端驱动。"""
 from xirang.back.polyglot_drivers import POLYGLOT_DRIVERS
 from xirang.core.ext import REGISTRY, DriverSpec
 

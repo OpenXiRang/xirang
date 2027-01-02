@@ -24,7 +24,7 @@ def test_diag_codes() -> None:
 
 def test_budget_rows() -> None:
     rows = gen_docs.parse_budget()
-    assert len(rows) == 4
+    assert len(rows) == 5
     assert any(r["target"] == "fpgatarget" for r in rows)
 
 

@@ -1,7 +1,7 @@
 """Extract real CLI/API/diagnostic/budget data from the xirang workspace into site/src/data.
 
 Every code block, table row and workbench number rendered by the site originates
-here — either parsed from source AST or produced by running the real toolchain.
+here - either parsed from source AST or produced by running the real toolchain.
 """
 
 from __future__ import annotations
@@ -147,6 +147,7 @@ def parse_budget() -> list[dict]:
         ("pdksky130", "um2", 95000.0, 3.4, 50.0, 48, 66),
         ("pdkihp130", "um2", 88000.0, 2.9, 80.0, 48, 66),
         ("fpgatarget", "LUT4", 2100.0, 12.0, 50.0, 48, 73),
+        ("fpgatarget-xc7", "LUT6", 1850.0, 11.5, 100.0, 48, 125),
     ]
     rows = []
     for name, unit, area, power, fmax, pads, pads_max in targets:
@@ -232,18 +233,29 @@ def main() -> None:
     emit("diag.generated.ts", parse_diag())
     emit("budget.generated.ts", parse_budget())
     emit("solve.generated.ts", run_solve())
+    sys.path.insert(0, str(ROOT / "src"))
+    from xirang.core import VERSION  # type: ignore
+
     emit(
         "meta.generated.ts",
         {
-            "version": "0.6.0",
+            "version": VERSION,
             "packages": ["xirang"],
             "langs": ["bsv", "bh", "verilog", "sv", "vhdl", "chisel", "spinal", "veryl", "amaranth", "clash", "circt"],
             "layers": ["L0a", "L0b", "L1", "L2", "L3a", "L3b", "L4", "L5", "L6", "X-Ops", "X-Target", "X-Verify"],
             "waist": ["ChanABI", "BusABI", "TechABI", "SocketABI", "PhyLinkABI"],
             "contracts": [
-                {"id": "B2", "name": "PolyglotABI", "where": "xirang-gen/polyglot.py", "what": "Project frozen contracts into 11 native HCL/HDL interface headers."},
-                {"id": "B8", "name": "PriceABI", "where": "xirang-area/price.py", "what": "Per-target calibration tables, cost vectors and leave-one-out falsification."},
-                {"id": "B10", "name": "ConfigClosureABI", "where": "xirang-gen/check.py", "what": "Read back generated RTL to verify register resets match the manifest."},
+                {"id": "B1", "name": "TechABI", "where": "xirang.gen.macro_parity", "what": "Decoupled PDK/FPGA/AMS/RF leaf sockets and 6/7-view port isomorphism checks."},
+                {"id": "B2", "name": "PolyglotABI", "where": "xirang.gen.polyglot", "what": "Project frozen contracts into 11 native HCL/HDL interface headers."},
+                {"id": "B3", "name": "ChanABI", "where": "xirang.formal.contracts", "what": "ZeroWait/Elastic/Credit channels and multi-clock Gray CDC interleaving proofs."},
+                {"id": "B4", "name": "BusABI", "where": "xirang.solve.diplomacy_fp", "what": "Bus/MemBus/CohBus narrow waist with 6 protocol wire codecs."},
+                {"id": "B5", "name": "FabricABI", "where": "xirang.solve.noc", "what": "Monotone lattice Diplomacy negotiation and multi-VC GALS NoC synthesis."},
+                {"id": "B6", "name": "SocketABI", "where": "xirang.gen.padring_emit", "what": "CoreSocket/AccelSocket, DMI debug split, MBIST, Padring, and UPF clamping."},
+                {"id": "B7", "name": "VerifyWorldABI", "where": "xirang.formal.lean4", "what": "AssemblyIR x TickIR SMT k-induction and zero-shadow Lean 4 proof extraction."},
+                {"id": "B8", "name": "PriceABI", "where": "xirang.area.price", "what": "Multi-target PDK (Sky130/IHP130/ICS55), ECP5, and Xilinx xc7 calibration curves."},
+                {"id": "B9", "name": "SchedOrdABI", "where": "xirang.solve.cdc_rdc_power", "what": "Two-phase async-before-sync cut solver and multi-domain SDC/XDC projection."},
+                {"id": "B10", "name": "ConfigClosureABI", "where": "xirang.gen.check", "what": "Dual-barrier config closure, SHA-256 lockfiles, and RTL reset verification."},
+                {"id": "B11", "name": "PhyLinkABI", "where": "xirang.out.constraints", "what": "Universal 3-language SerDes PCS/PMA/DSP and DFI 4.0/5.0 memory PHY contracts."},
             ],
         },
     )

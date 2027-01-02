@@ -365,6 +365,13 @@ export default [
     "pkg": "xirang"
   },
   {
+    "doc": "IEEE 1149.1 JTAG TAP over OpenOCD remote_bitbang TCP driving RISC-V DMI (IR=0x11).",
+    "kind": "class",
+    "module": "xirang.back.probe_io",
+    "name": "RemoteBitbangDmiTransport",
+    "pkg": "xirang"
+  },
+  {
     "doc": "Parse loopback | openocd://host:port | uart://host:port transport URIs.",
     "kind": "function",
     "module": "xirang.back.probe_io",
@@ -1832,6 +1839,20 @@ export default [
     "kind": "class",
     "module": "xirang.formal.lean4",
     "name": "LeanBundle",
+    "pkg": "xirang"
+  },
+  {
+    "doc": "Emit unified 5-ISA ArchSpec typeclass and zero-gap kernel laws (OxrLean.MultiArch).",
+    "kind": "function",
+    "module": "xirang.formal.lean4",
+    "name": "emit_multiarch_spec_lean",
+    "pkg": "xirang"
+  },
+  {
+    "doc": "Emit horizontal SoC MMIO composition & W1C non-interference Lean 4 theorems (OxrLean.SocCompose).",
+    "kind": "function",
+    "module": "xirang.formal.lean4",
+    "name": "emit_soc_compose_lean",
     "pkg": "xirang"
   },
   {

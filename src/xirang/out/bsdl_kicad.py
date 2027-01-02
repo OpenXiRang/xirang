@@ -35,7 +35,7 @@ def emit_kicad_sym(snap: SolvedSnapshot) -> str:
     io = [p for p in snap.pads if p not in power and p not in ctrl]
     units = [("1", "Power_and_Decoupling", power), ("2", "Clocks_Reset_JTAG", ctrl), ("3", "GPIO_and_IO", io)]
     lines = [
-        "(kicad_symbol_lib (version 20231120) (generator xirang-out)",
+        "(kicad_symbol_lib (version 20231120) (generator xirang.out)",
         f'  (symbol "{snap.chip}" (pin_names (offset 1.016)) (in_bom yes) (on_board yes)',
     ]
     num = 1

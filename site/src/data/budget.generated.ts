@@ -35,5 +35,14 @@ export default [
     "power_mw": 12.0,
     "target": "fpgatarget",
     "unit": "LUT4"
+  },
+  {
+    "area": 1850.0,
+    "fmax_mhz": 100.0,
+    "pads_max": 125,
+    "pads_used": 48,
+    "power_mw": 11.5,
+    "target": "fpgatarget-xc7",
+    "unit": "LUT6"
   }
 ] as const;

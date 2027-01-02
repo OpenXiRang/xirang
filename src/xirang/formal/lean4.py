@@ -1021,6 +1021,283 @@ class LeanBundle:
         }
 
 
+
+
+def emit_multiarch_spec_lean() -> str:
+    """Emit unified 5-ISA ArchSpec typeclass and zero-gap kernel laws (OxrLean.MultiArch)."""
+    return """import Std.Tactic.BVDecide
+
+/-!
+Unified 5-ISA architectural reference specifications (RV64, AArch64, LoongArch64, MIPS64, x86-64)
+under one polymorphic ArchSpec typeclass for zero-shadow TickIR refinement (BP59).
+-/
+namespace OxrLean.MultiArch
+
+class ArchSpec (S I : Type) where
+  init    : S
+  step    : S -> I -> S
+  pc      : S -> BitVec 64
+  zeroInv : S -> Bool
+
+structure AluInsn where
+  op     : BitVec 3
+  rd     : BitVec 5
+  rs1Val : BitVec 64
+  rs2Val : BitVec 64
+  imm    : BitVec 64
+  deriving Repr, DecidableEq
+
+structure Rv64State where
+  pc  : BitVec 64
+  x0  : BitVec 64
+  res : BitVec 64
+  deriving Repr, DecidableEq
+
+def rv64Alu (op : BitVec 3) (a b : BitVec 64) : BitVec 64 :=
+  if op == 0#3 then a + b
+  else if op == 1#3 then a - b
+  else if op == 2#3 then a &&& b
+  else if op == 3#3 then a ||| b
+  else if op == 4#3 then a ^^^ b
+  else if op == 5#3 then BitVec.sshiftRight' a (b &&& 63#64)
+  else a
+
+def rv64Step (s : Rv64State) (i : AluInsn) : Rv64State :=
+  let v := rv64Alu i.op i.rs1Val i.rs2Val
+  let taken := (i.op == 6#3) && (i.rs1Val == i.rs2Val)
+  let nextPc := if taken then s.pc + i.imm else s.pc + 4#64
+  let nextRes := if i.rd == 0#5 then 0#64 else v
+  { pc := nextPc, x0 := 0#64, res := nextRes }
+
+instance : ArchSpec Rv64State AluInsn where
+  init := { pc := 0#64, x0 := 0#64, res := 0#64 }
+  step := rv64Step
+  pc s := s.pc
+  zeroInv s := s.x0 == 0#64
+
+theorem rv64_preserves_x0 (s : Rv64State) (i : AluInsn) :
+    (rv64Step s i).x0 = 0#64 := by
+  simp [rv64Step]
+
+theorem rv64_rd0_suppressed (s : Rv64State) (op : BitVec 3) (a b imm : BitVec 64) :
+    (rv64Step s { op := op, rd := 0#5, rs1Val := a, rs2Val := b, imm := imm }).res = 0#64 := by
+  simp [rv64Step]
+
+structure Aa64State where
+  pc  : BitVec 64
+  xzr : BitVec 64
+  res : BitVec 64
+  zf  : Bool
+  nf  : Bool
+  deriving Repr, DecidableEq
+
+def aa64Step (s : Aa64State) (i : AluInsn) : Aa64State :=
+  let v :=
+    if i.op == 0#3 then i.rs1Val + i.rs2Val
+    else if i.op == 1#3 then i.rs1Val - i.rs2Val
+    else if i.op == 2#3 then i.rs1Val &&& i.rs2Val
+    else if i.op == 3#3 then i.rs1Val ||| i.rs2Val
+    else if i.op == 4#3 then i.rs1Val ^^^ i.rs2Val
+    else i.rs1Val
+  let taken := (i.op == 6#3) && (i.rs1Val == 0#64)
+  let nextPc := if taken then s.pc + i.imm else s.pc + 4#64
+  let nextRes := if i.rd == 31#5 then 0#64 else v
+  { pc := nextPc, xzr := 0#64, res := nextRes, zf := v == 0#64, nf := v.getLsbD 63 }
+
+instance : ArchSpec Aa64State AluInsn where
+  init := { pc := 0#64, xzr := 0#64, res := 0#64, zf := true, nf := false }
+  step := aa64Step
+  pc s := s.pc
+  zeroInv s := s.xzr == 0#64
+
+theorem aa64_preserves_xzr (s : Aa64State) (i : AluInsn) :
+    (aa64Step s i).xzr = 0#64 := by
+  simp [aa64Step]
+
+theorem aa64_subs_zf_iff_eq (a b : BitVec 64) :
+    ((a - b) == 0#64) = (a == b) := by
+  bv_decide
+
+structure La64State where
+  pc  : BitVec 64
+  r0  : BitVec 64
+  res : BitVec 64
+  deriving Repr, DecidableEq
+
+def la64Step (s : La64State) (i : AluInsn) : La64State :=
+  let v :=
+    if i.op == 0#3 then i.rs1Val + i.rs2Val
+    else if i.op == 1#3 then i.rs1Val - i.rs2Val
+    else if i.op == 2#3 then i.rs1Val &&& i.rs2Val
+    else if i.op == 3#3 then i.rs1Val ||| i.rs2Val
+    else if i.op == 4#3 then i.rs1Val ^^^ i.rs2Val
+    else if i.op == 5#3 then ~~~(i.rs1Val ||| i.rs2Val)
+    else i.rs1Val
+  let taken := (i.op == 6#3) && (i.rs1Val == i.rs2Val)
+  let nextPc := if taken then s.pc + i.imm else s.pc + 4#64
+  let nextRes := if i.rd == 0#5 then 0#64 else v
+  { pc := nextPc, r0 := 0#64, res := nextRes }
+
+instance : ArchSpec La64State AluInsn where
+  init := { pc := 0#64, r0 := 0#64, res := 0#64 }
+  step := la64Step
+  pc s := s.pc
+  zeroInv s := s.r0 == 0#64
+
+theorem la64_preserves_r0 (s : La64State) (i : AluInsn) :
+    (la64Step s i).r0 = 0#64 := by
+  simp [la64Step]
+
+theorem la64_nor_self_is_not (a : BitVec 64) :
+    ~~~(a ||| a) = ~~~a := by
+  bv_decide
+
+structure Mp64State where
+  pc   : BitVec 64
+  zero : BitVec 64
+  res  : BitVec 64
+  deriving Repr, DecidableEq
+
+def mp64Step (s : Mp64State) (i : AluInsn) : Mp64State :=
+  let v :=
+    if i.op == 0#3 then i.rs1Val + i.rs2Val
+    else if i.op == 1#3 then i.rs1Val - i.rs2Val
+    else if i.op == 2#3 then i.rs1Val &&& i.rs2Val
+    else if i.op == 3#3 then i.rs1Val ||| i.rs2Val
+    else if i.op == 4#3 then i.rs1Val ^^^ i.rs2Val
+    else if i.op == 5#3 then (if BitVec.slt i.rs1Val i.rs2Val then 1#64 else 0#64)
+    else i.rs1Val
+  let taken := (i.op == 6#3) && (i.rs1Val == i.rs2Val)
+  let nextPc := if taken then s.pc + i.imm else s.pc + 4#64
+  let nextRes := if i.rd == 0#5 then 0#64 else v
+  { pc := nextPc, zero := 0#64, res := nextRes }
+
+instance : ArchSpec Mp64State AluInsn where
+  init := { pc := 0#64, zero := 0#64, res := 0#64 }
+  step := mp64Step
+  pc s := s.pc
+  zeroInv s := s.zero == 0#64
+
+theorem mp64_preserves_zero (s : Mp64State) (i : AluInsn) :
+    (mp64Step s i).zero = 0#64 := by
+  simp [mp64Step]
+
+theorem mp64_slt_irrefl (a : BitVec 64) :
+    BitVec.slt a a = false := by
+  bv_decide
+
+structure Xx64State where
+  rip : BitVec 64
+  rax : BitVec 64
+  zf  : Bool
+  sf  : Bool
+  cf  : Bool
+  deriving Repr, DecidableEq
+
+def xx64Step (s : Xx64State) (i : AluInsn) : Xx64State :=
+  let v :=
+    if i.op == 0#3 then i.rs1Val + i.rs2Val
+    else if i.op == 1#3 then i.rs1Val - i.rs2Val
+    else if i.op == 2#3 then i.rs1Val &&& i.rs2Val
+    else if i.op == 3#3 then i.rs1Val ||| i.rs2Val
+    else if i.op == 4#3 then i.rs1Val ^^^ i.rs2Val
+    else i.rs1Val
+  let cf :=
+    if i.op == 0#3 then BitVec.ult v i.rs1Val
+    else if i.op == 1#3 then BitVec.ult i.rs1Val i.rs2Val
+    else false
+  let taken := (i.op == 6#3) && s.zf
+  let nextRip := if taken then s.rip + i.imm else s.rip + 4#64
+  { rip := nextRip, rax := v, zf := v == 0#64, sf := v.getLsbD 63, cf := cf }
+
+instance : ArchSpec Xx64State AluInsn where
+  init := { rip := 0#64, rax := 0#64, zf := true, sf := false, cf := false }
+  step := xx64Step
+  pc s := s.rip
+  zeroInv _ := true
+
+theorem xx64_xor_self_zero (a : BitVec 64) :
+    (a ^^^ a) = 0#64 := by
+  bv_decide
+
+theorem xx64_sub_self_sets_zf (a : BitVec 64) :
+    ((a - a) == 0#64) = true := by
+  bv_decide
+
+end OxrLean.MultiArch
+"""
+
+
+def emit_soc_compose_lean() -> str:
+    """Emit horizontal SoC MMIO composition & W1C non-interference Lean 4 theorems (OxrLean.SocCompose)."""
+    return """import Std.Tactic.BVDecide
+
+/-!
+Horizontal SoC StepRefines composition: disjoint MMIO address decode,
+slave-to-slave non-interference, and ShouMu safe-W1C preservation (BP59).
+-/
+namespace OxrLean.SocCompose
+
+def UART_BASE  : BitVec 32 := 0x10000000#32
+def GPIO_BASE  : BitVec 32 := 0x10010000#32
+def SLAVE_MASK : BitVec 32 := 0xFFFFF000#32
+def RW_MASK    : BitVec 32 := 0x00000301#32
+def W1C_MASK   : BitVec 32 := 0x00000010#32
+
+def selUart (addr : BitVec 32) : Bool := (addr &&& SLAVE_MASK) == UART_BASE
+def selGpio (addr : BitVec 32) : Bool := (addr &&& SLAVE_MASK) == GPIO_BASE
+
+def applyRegWrite (cur wdata : BitVec 32) : BitVec 32 :=
+  let nextRw  := wdata &&& RW_MASK
+  let nextW1c := (cur &&& W1C_MASK) &&& (~~~(wdata &&& W1C_MASK))
+  nextRw ||| nextW1c
+
+def shoumuSafeWrite (cur tgtMask newVal : BitVec 32) : BitVec 32 :=
+  let safe := cur &&& (~~~W1C_MASK)
+  (safe &&& (~~~tgtMask)) ||| (newVal &&& tgtMask)
+
+structure SocMmioState where
+  uartCtrl : BitVec 32
+  gpioCtrl : BitVec 32
+  deriving Repr, DecidableEq
+
+def socStep (s : SocMmioState) (we : Bool) (addr wdata : BitVec 32) : SocMmioState :=
+  if !we then s
+  else
+    { uartCtrl := if selUart addr then applyRegWrite s.uartCtrl wdata else s.uartCtrl,
+      gpioCtrl := if selGpio addr then applyRegWrite s.gpioCtrl wdata else s.gpioCtrl }
+
+theorem decode_disjoint (addr : BitVec 32) :
+    !(selUart addr && selGpio addr) = true := by
+  simp [selUart, selGpio, SLAVE_MASK, UART_BASE, GPIO_BASE]
+  bv_decide
+
+theorem soc_uart_write_leaves_gpio_unchanged (s : SocMmioState) (addr wdata : BitVec 32)
+    (hSel : selUart addr = true) :
+    (socStep s true addr wdata).gpioCtrl = s.gpioCtrl := by
+  have hDisj := decode_disjoint addr
+  simp [socStep, selUart, selGpio, SLAVE_MASK, UART_BASE, GPIO_BASE] at hSel hDisj ⊢
+  bv_decide
+
+theorem soc_gpio_write_leaves_uart_unchanged (s : SocMmioState) (addr wdata : BitVec 32)
+    (hSel : selGpio addr = true) :
+    (socStep s true addr wdata).uartCtrl = s.uartCtrl := by
+  have hDisj := decode_disjoint addr
+  simp [socStep, selUart, selGpio, SLAVE_MASK, UART_BASE, GPIO_BASE] at hSel hDisj ⊢
+  bv_decide
+
+theorem soc_shoumu_safe_w1c_preserves_irq (s : SocMmioState) (addr tgtMask newVal : BitVec 32)
+    (hSel : selUart addr = true)
+    (hTgt : (tgtMask &&& W1C_MASK) = 0#32) :
+    ((socStep s true addr (shoumuSafeWrite s.uartCtrl tgtMask newVal)).uartCtrl &&& W1C_MASK) =
+      (s.uartCtrl &&& W1C_MASK) := by
+  simp [socStep, hSel, applyRegWrite, shoumuSafeWrite, RW_MASK, W1C_MASK] at hTgt ⊢
+  bv_decide
+
+end OxrLean.SocCompose
+"""
+
+
 def emit_lean4_bundle(mod: TickModule, out_dir: pathlib.Path) -> LeanBundle:
     """Write a complete Lake project with AbiLaws, SailRiscv, module, and oxr_leansim SimMain."""
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -1072,10 +1349,19 @@ def emit_lean4_bundle(mod: TickModule, out_dir: pathlib.Path) -> LeanBundle:
     rob_file.write_text(emit_ooo_rob_lean(), encoding="utf-8")
     files.append(rob_file)
 
+    ma_file = lean_dir / "MultiArch.lean"
+    ma_file.write_text(emit_multiarch_spec_lean(), encoding="utf-8")
+    files.append(ma_file)
+
+    sc_file = lean_dir / "SocCompose.lean"
+    sc_file.write_text(emit_soc_compose_lean(), encoding="utf-8")
+    files.append(sc_file)
+
     root_lib = out_dir / "OxrLean.lean"
     root_lib.write_text(
         f"import OxrLean.{mname}\nimport OxrLean.AbiLaws\nimport OxrLean.SailRiscv\n"
-        f"import OxrLean.BurchDill\nimport OxrLean.CohDir\nimport OxrLean.OooRob\n",
+        f"import OxrLean.BurchDill\nimport OxrLean.CohDir\nimport OxrLean.OooRob\n"
+        f"import OxrLean.MultiArch\nimport OxrLean.SocCompose\n",
         encoding="utf-8",
     )
     files.append(root_lib)
@@ -1092,7 +1378,9 @@ def emit_lean4_bundle(mod: TickModule, out_dir: pathlib.Path) -> LeanBundle:
         f"import OxrLean.AbiLaws\n"
         f"import OxrLean.SailRiscv\n"
         f"import OxrLean.CohDir\n"
-        f"import OxrLean.OooRob\n\n"
+        f"import OxrLean.OooRob\n"
+        f"import OxrLean.MultiArch\n"
+        f"import OxrLean.SocCompose\n\n"
         f"def main (args : List String) : IO Unit := do\n"
         f"  let steps := (args.head?.bind String.toNat?).getD 4\n"
         f"  let mut st := OxrLean.{mname}.initState\n"
