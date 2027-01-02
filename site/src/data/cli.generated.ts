@@ -201,6 +201,24 @@ export default [
   {
     "args": [
       {
+        "flags": "input",
+        "help": "输入 .onnx 或 .json 图文件"
+      },
+      {
+        "flags": "--preset",
+        "help": ""
+      },
+      {
+        "flags": "-o --out",
+        "help": "输出目录（含 image.bin 与 manifest.json）"
+      }
+    ],
+    "help": "编译 ONNX 或 JSON GraphIR 为 64B 二进制指令流",
+    "name": "compile"
+  },
+  {
+    "args": [
+      {
         "flags": "--target",
         "help": "激活的物理目标提供者（如 pdkics55、fpgatarget、simbehav）"
       },
@@ -435,6 +453,11 @@ export default [
     ],
     "help": "从模板或外部标准铺一个新仓",
     "name": "new"
+  },
+  {
+    "args": [],
+    "help": "原生 NPU 图编译 (ONNX/GraphIR -> 64B OXRN) 与非循环 Z3 QF_BV 流证明",
+    "name": "npu"
   },
   {
     "args": [
@@ -756,6 +779,28 @@ export default [
     ],
     "help": "创建或校验隔离硬件工具链环境（uv venv 语义）",
     "name": "venv"
+  },
+  {
+    "args": [
+      {
+        "flags": "image",
+        "help": "输入 image.bin 文件"
+      },
+      {
+        "flags": "--manifest",
+        "help": "对应 manifest.json 文件"
+      },
+      {
+        "flags": "--preset",
+        "help": ""
+      },
+      {
+        "flags": "--json",
+        "help": "输出 JSON 报告"
+      }
+    ],
+    "help": "使用非循环 Z3 QF_BV 验证器证明 64B 指令流安全",
+    "name": "verify"
   },
   {
     "args": [

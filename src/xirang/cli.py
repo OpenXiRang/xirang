@@ -1453,6 +1453,37 @@ def cmd_prove(args) -> int:
     return 0 if ok else 1
 
 
+
+def cmd_npu(args) -> int:
+    """编译 ONNX/GraphIR 到 64B OXRN 指令流，或调用非循环 Z3 QF_BV 验证器证明二进制安全。"""
+    import json
+    if args.npu_action == "compile":
+        from xirang.gen.onnx import load_graph
+        from xirang.gen.sched import compile_graph
+
+        graph = load_graph(args.input)
+        out_dir = pathlib.Path(args.out or (pathlib.Path(args.input).stem + "_npu"))
+        res = compile_graph(graph, preset_name=args.preset, out_dir=out_dir)
+        print(f"npu compile OK: preset={res.preset} cmds={res.manifest['cmd_count']} stages={len(res.manifest['stages'])} out={out_dir}")
+        return 0
+    if args.npu_action == "verify":
+        from xirang.formal.stream import verify_npu_stream
+
+        img = pathlib.Path(args.image).read_bytes()
+        man = json.loads(pathlib.Path(args.manifest).read_text(encoding="utf-8"))
+        rep = verify_npu_stream(img, man, preset_name=args.preset)
+        if args.json:
+            print(json.dumps({"passed": rep.passed, "preset": rep.preset, "cmd_count": rep.cmd_count,
+                              "solver": rep.solver, "checks": rep.checks, "failures": rep.failures}, indent=2))
+        else:
+            status = "PASS" if rep.passed else "FAIL"
+            print(f"npu verify {status}: preset={rep.preset} cmds={rep.cmd_count} solver={rep.solver}")
+            for f in rep.failures:
+                print(f"  FAIL: {f}")
+        return 0 if rep.passed else 1
+    raise Bad(f"unsupported npu action: {args.npu_action}")
+
+
 def main(argv=None) -> int:
     # 长命令 xirang、短命令 ran 是同一个入口，用哪个名字调就报哪个名字
     from importlib.metadata import PackageNotFoundError, version as _pkg_version
@@ -1760,6 +1791,20 @@ def main(argv=None) -> int:
     pv_p.add_argument("--k-induct", type=int, default=0, help="无界 k-归纳深度 (0 表示仅 BMC)")
     pv_p.add_argument("--json", action="store_true", help="输出 JSON 报告")
     pv_p.set_defaults(fn=cmd_prove)
+
+    npu_p = sub.add_parser("npu", help="原生 NPU 图编译 (ONNX/GraphIR -> 64B OXRN) 与非循环 Z3 QF_BV 流证明")
+    npu_sub = npu_p.add_subparsers(dest="npu_action", required=True)
+    npu_c = npu_sub.add_parser("compile", help="编译 ONNX 或 JSON GraphIR 为 64B 二进制指令流")
+    npu_c.add_argument("input", help="输入 .onnx 或 .json 图文件")
+    npu_c.add_argument("--preset", default="tiny", choices=("tiny", "edge", "medium", "big"))
+    npu_c.add_argument("-o", "--out", help="输出目录（含 image.bin 与 manifest.json）")
+    npu_c.set_defaults(fn=cmd_npu)
+    npu_v = npu_sub.add_parser("verify", help="使用非循环 Z3 QF_BV 验证器证明 64B 指令流安全")
+    npu_v.add_argument("image", help="输入 image.bin 文件")
+    npu_v.add_argument("--manifest", required=True, help="对应 manifest.json 文件")
+    npu_v.add_argument("--preset", default=None, choices=("tiny", "edge", "medium", "big"))
+    npu_v.add_argument("--json", action="store_true", help="输出 JSON 报告")
+    npu_v.set_defaults(fn=cmd_npu)
 
     args = ap.parse_args(argv)
     # 任务里回调息壤（整片测试先 ran asic 出 .v）要看到同一个工作区，所以带上这次的搜索路径。

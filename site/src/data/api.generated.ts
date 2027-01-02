@@ -862,6 +862,13 @@ export default [
     "pkg": "xirang"
   },
   {
+    "doc": "编译 ONNX/GraphIR 到 64B OXRN 指令流，或调用非循环 Z3 QF_BV 验证器证明二进制安全。",
+    "kind": "function",
+    "module": "xirang.cli",
+    "name": "cmd_npu",
+    "pkg": "xirang"
+  },
+  {
     "doc": "",
     "kind": "function",
     "module": "xirang.cli",
@@ -1286,6 +1293,76 @@ export default [
     "kind": "class",
     "module": "xirang.core.model",
     "name": "Resolved",
+    "pkg": "xirang"
+  },
+  {
+    "doc": "",
+    "kind": "class",
+    "module": "xirang.core.npu",
+    "name": "NpuPresetSpec",
+    "pkg": "xirang"
+  },
+  {
+    "doc": "",
+    "kind": "function",
+    "module": "xirang.core.npu",
+    "name": "get_preset",
+    "pkg": "xirang"
+  },
+  {
+    "doc": "Exact 64-byte OpenXiRang NPU command descriptor matching Chisel CmdPacket.",
+    "kind": "class",
+    "module": "xirang.core.npu",
+    "name": "CmdPacket",
+    "pkg": "xirang"
+  },
+  {
+    "doc": "Exact 64-bit SIMD VPU micro-instruction matching Chisel VpuInst.",
+    "kind": "class",
+    "module": "xirang.core.npu",
+    "name": "VpuInst",
+    "pkg": "xirang"
+  },
+  {
+    "doc": "",
+    "kind": "class",
+    "module": "xirang.core.npu",
+    "name": "TensorDef",
+    "pkg": "xirang"
+  },
+  {
+    "doc": "",
+    "kind": "class",
+    "module": "xirang.core.npu",
+    "name": "OpNode",
+    "pkg": "xirang"
+  },
+  {
+    "doc": "",
+    "kind": "class",
+    "module": "xirang.core.npu",
+    "name": "GraphIr",
+    "pkg": "xirang"
+  },
+  {
+    "doc": "Register an open Custom NPU operator lowering function.",
+    "kind": "function",
+    "module": "xirang.core.npu",
+    "name": "register_npu_op",
+    "pkg": "xirang"
+  },
+  {
+    "doc": "",
+    "kind": "function",
+    "module": "xirang.core.npu",
+    "name": "get_npu_op",
+    "pkg": "xirang"
+  },
+  {
+    "doc": "",
+    "kind": "function",
+    "module": "xirang.core.npu",
+    "name": "list_npu_ops",
     "pkg": "xirang"
   },
   {
@@ -1856,6 +1933,13 @@ export default [
     "pkg": "xirang"
   },
   {
+    "doc": "Kernel-checked Lean 4 Std.BitVec theorems for OpenXiRang all-scale NPU trunk (OxrLean.NpuMorph).",
+    "kind": "function",
+    "module": "xirang.formal.lean4",
+    "name": "emit_npu_morph_lean",
+    "pkg": "xirang"
+  },
+  {
     "doc": "Write a complete Lake project with AbiLaws, SailRiscv, module, and oxr_leansim SimMain.",
     "kind": "function",
     "module": "xirang.formal.lean4",
@@ -1930,6 +2014,20 @@ export default [
     "kind": "function",
     "module": "xirang.formal.smt",
     "name": "benchmark_solver_scaling",
+    "pkg": "xirang"
+  },
+  {
+    "doc": "",
+    "kind": "class",
+    "module": "xirang.formal.stream",
+    "name": "StreamProofReport",
+    "pkg": "xirang"
+  },
+  {
+    "doc": "Independently decode raw 64-byte image.bin and prove 5 safety theorems in Z3 QF_BV.",
+    "kind": "function",
+    "module": "xirang.formal.stream",
+    "name": "verify_npu_stream",
     "pkg": "xirang"
   },
   {
@@ -2297,6 +2395,27 @@ export default [
     "pkg": "xirang"
   },
   {
+    "doc": "Decode a binary ONNX ModelProto directly into canonical OpenXiRang GraphIr.",
+    "kind": "function",
+    "module": "xirang.gen.onnx",
+    "name": "decode_onnx",
+    "pkg": "xirang"
+  },
+  {
+    "doc": "Encode a canonical GraphIr into standard ONNX ModelProto protobuf wire bytes.",
+    "kind": "function",
+    "module": "xirang.gen.onnx",
+    "name": "encode_onnx",
+    "pkg": "xirang"
+  },
+  {
+    "doc": "Load either a binary .onnx file or a JSON GraphIr file.",
+    "kind": "function",
+    "module": "xirang.gen.onnx",
+    "name": "load_graph",
+    "pkg": "xirang"
+  },
+  {
     "doc": "",
     "kind": "function",
     "module": "xirang.gen.padring_emit",
@@ -2378,6 +2497,27 @@ export default [
     "kind": "function",
     "module": "xirang.gen.regmap",
     "name": "generate",
+    "pkg": "xirang"
+  },
+  {
+    "doc": "",
+    "kind": "class",
+    "module": "xirang.gen.sched",
+    "name": "CompileResult",
+    "pkg": "xirang"
+  },
+  {
+    "doc": "Choose 0-cycle morphable PE geometry directly from operator dimensions.",
+    "kind": "function",
+    "module": "xirang.gen.sched",
+    "name": "select_geometry",
+    "pkg": "xirang"
+  },
+  {
+    "doc": "Compile a canonical GraphIr into a bank-colored 3-engine 64B command binary and manifest.",
+    "kind": "function",
+    "module": "xirang.gen.sched",
+    "name": "compile_graph",
     "pkg": "xirang"
   },
   {

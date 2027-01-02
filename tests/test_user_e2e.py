@@ -60,7 +60,7 @@ def test_cli_help_version_and_error_ux(tmp_path: pathlib.Path) -> None:
     readme = ROOT / "README.md"
     assert readme.is_file() and readme.stat().st_size > 100
 
-    assert "0.7.6" in _run([_bin("xirang"), "-V"], cwd=tmp_path).stdout
+    assert "0.7.7" in _run([_bin("xirang"), "-V"], cwd=tmp_path).stdout
     assert "shoumu" in _run([sys.executable, "-m", "xirang.smu", "--version"], cwd=tmp_path).stdout
     ran_help = _run([_bin("ran"), "--help"], cwd=tmp_path).stdout
     assert "new" in ran_help and "tui" in ran_help and "padring" in ran_help and "abi" in ran_help
@@ -138,7 +138,7 @@ def test_ran_new_to_padring_and_tui_user_flow(tmp_path: pathlib.Path) -> None:
     budget_html = tmp_path / "budget.html"
     _run([ran, "tui", "demotimer", "--html", str(budget_html)], cwd=pkg_dir)
     html_txt = budget_html.read_text(encoding="utf-8")
-    assert "XiRang Budget" in html_txt and "OpenXiRang v0.7.6" in html_txt and "fpgatarget" in html_txt
+    assert "XiRang Budget" in html_txt and "OpenXiRang v0.7.7" in html_txt and "fpgatarget" in html_txt
 
     schema_dir = tmp_path / "schema"
     _run([ran, "schema", "-o", str(schema_dir)], cwd=pkg_dir)

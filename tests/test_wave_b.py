@@ -148,4 +148,4 @@ def test_tui_interactive_html_controls() -> None:
     )
     html = vm.export_html()
     assert 'id="freqSlider"' in html and 'data-inst="cpu"' in html and 'id="mapStatus"' in html
-    assert "OpenXiRang v0.7.6" in html and "recompute()" in html
+    assert "OpenXiRang v0.7.7" in html and "recompute()" in html
