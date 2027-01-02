@@ -399,3 +399,52 @@ def topo_ordered_wires(wires: dict[str, Expr]) -> list[tuple[str, Expr]]:
     except graphlib.CycleError:
         return sorted(wires.items())
     return [(n, wires[n]) for n in order if n in wires]
+
+
+@dataclasses.dataclass(frozen=True, slots=True)
+class AsyncTickMachine:
+    """Multi-clock asynchronous interleaving transition system (XR-CDC-FORMAL)."""
+
+    name: str
+    domains: dict[str, TickModule]
+    bindings: tuple[tuple[str, str, str, str], ...] = ()
+    properties: tuple[Property, ...] = ()
+
+    def check_well_formed(self) -> list[str]:
+        errors: list[str] = []
+        if not self.domains:
+            errors.append("XR-FORMAL-001: AsyncTickMachine must define at least one clock domain")
+        for dom_name, mod in sorted(self.domains.items()):
+            for err in mod.check_well_formed():
+                errors.append(f"{dom_name}: {err}")
+        for src_dom, src_sig, dst_dom, dst_sig in self.bindings:
+            if src_dom not in self.domains:
+                errors.append(f"XR-FORMAL-001: unknown source domain '{src_dom}'")
+                continue
+            if dst_dom not in self.domains:
+                errors.append(f"XR-FORMAL-001: unknown destination domain '{dst_dom}'")
+                continue
+            s_all = self.domains[src_dom].all_signals()
+            d_all = self.domains[dst_dom].all_signals()
+            if src_sig not in s_all:
+                errors.append(f"XR-FORMAL-001: unknown source signal '{src_dom}.{src_sig}'")
+            if dst_sig not in d_all:
+                errors.append(f"XR-FORMAL-001: unknown destination signal '{dst_dom}.{dst_sig}'")
+            if src_sig in s_all and dst_sig in d_all and s_all[src_sig].width != d_all[dst_sig].width:
+                errors.append(
+                    f"XR-FORMAL-001: binding width mismatch '{src_dom}.{src_sig}' "
+                    f"({s_all[src_sig].width}) != '{dst_dom}.{dst_sig}' ({d_all[dst_sig].width})"
+                )
+        return errors
+
+
+__all__ = [
+    "AsyncTickMachine",
+    "Expr",
+    "MemArray",
+    "Property",
+    "Signal",
+    "TickModule",
+    "eval_tick_step",
+    "topo_ordered_wires",
+]

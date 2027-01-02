@@ -7,7 +7,7 @@ import shutil
 import subprocess
 from typing import Any
 
-from xirang.core.tick import Expr, TickModule
+from xirang.core.tick import AsyncTickMachine, Expr, TickModule
 
 
 def _load_z3():
@@ -418,3 +418,107 @@ def run_mutation_kill(mod: TickModule, depth: int = 3) -> dict[str, Any]:
         "target": target,
         "killed": killed,
     }
+
+
+def check_async_interleaving_z3(
+    machine: AsyncTickMachine,
+    depth: int = 6,
+    engine: str = "z3",
+) -> dict[str, Any]:
+    """Prove cross-domain safety under arbitrary asynchronous multi-clock tick interleavings."""
+    z3 = _load_z3()
+    if z3 is None:
+        return {"ok": False, "code": "XR-CDC-FORMAL", "reason": "z3 not available"}
+    wf_errs = machine.check_well_formed()
+    if wf_errs:
+        return {"ok": False, "code": "XR-FORMAL-001", "errors": wf_errs}
+
+    dom_names = sorted(machine.domains)
+    constraints: list[Any] = []
+    step_envs: list[dict[str, Any]] = []
+    dom_envs_steps: list[dict[str, dict[str, Any]]] = []
+    dom_wires_merged: dict[str, Expr] = {}
+
+    for t in range(depth):
+        flat_env: dict[str, Any] = {}
+        d_envs: dict[str, dict[str, Any]] = {}
+        tick_vars: dict[str, Any] = {}
+        for dn in dom_names:
+            mod = machine.domains[dn]
+            denv: dict[str, Any] = {}
+            tick_vars[dn] = z3.Bool(f"tick_{dn}_{t}")
+            for sig in (*mod.inputs, *mod.undef_inputs):
+                v = z3.BitVec(f"{dn}__{sig.name}_{t}", sig.width)
+                denv[sig.name] = v
+                flat_env[f"{dn}.{sig.name}"] = v
+            for st in mod.states:
+                if t == 0 and st.init is not None:
+                    v = z3.BitVecVal(st.init, st.width)
+                else:
+                    v = z3.BitVec(f"{dn}__{st.name}_{t}", st.width)
+                denv[st.name] = v
+                flat_env[f"{dn}.{st.name}"] = v
+            d_envs[dn] = denv
+
+        if t < depth - 1:
+            constraints.append(z3.Or(*[tick_vars[dn] for dn in dom_names]))
+
+        for src_dom, src_sig, dst_dom, dst_sig in machine.bindings:
+            s_mod = machine.domains[src_dom]
+            s_env = d_envs[src_dom]
+            if src_sig in s_mod.output_exprs:
+                src_val = _eval_z3(z3, s_mod.output_exprs[src_sig], s_env, s_mod.wires)
+            else:
+                src_val = s_env[src_sig]
+            dst_var = d_envs[dst_dom][dst_sig]
+            constraints.append(dst_var == _to_width(z3, src_val, dst_var.size()))
+
+        for dn in dom_names:
+            mod = machine.domains[dn]
+            wc: dict[str, Any] = {}
+            for o in mod.outputs:
+                if o.name in mod.output_exprs:
+                    flat_env[f"{dn}.{o.name}"] = _eval_z3(z3, mod.output_exprs[o.name], d_envs[dn], mod.wires, None, wc)
+
+        if t > 0:
+            for dn in dom_names:
+                mod = machine.domains[dn]
+                prev_tick = z3.Bool(f"tick_{dn}_{t - 1}")
+                prev_env = dom_envs_steps[t - 1][dn]
+                wc_p: dict[str, Any] = {}
+                for st in mod.states:
+                    if st.name in mod.next_state:
+                        nxt = _to_width(
+                            z3,
+                            _eval_z3(z3, mod.next_state[st.name], prev_env, mod.wires, None, wc_p),
+                            st.width,
+                        )
+                        constraints.append(d_envs[dn][st.name] == z3.If(prev_tick, nxt, prev_env[st.name]))
+
+        for p in machine.properties:
+            if p.kind == "assume":
+                constraints.append(_eval_z3(z3, p.expr, flat_env, dom_wires_merged) != 0)
+        for dn in dom_names:
+            mod = machine.domains[dn]
+            for p in mod.properties:
+                if p.kind == "assume":
+                    constraints.append(_eval_z3(z3, p.expr, d_envs[dn], mod.wires) != 0)
+
+        step_envs.append(flat_env)
+        dom_envs_steps.append(d_envs)
+
+    used_engine = "bitwuzla" if (engine in ("auto", "bitwuzla") and find_bitwuzla()) else "z3"
+    dummy_mod = next(iter(machine.domains.values()))
+    out: dict[str, Any] = {"ok": True, "depth": depth, "engine": used_engine, "asserts": {}}
+    asserts = [p for p in machine.properties if p.kind == "assert"]
+    for p in asserts:
+        sp = z3.Solver()
+        sp.add(*constraints)
+        bad = [_eval_z3(z3, p.expr, step_envs[t], dom_wires_merged) == 0 for t in range(depth)]
+        sp.add(z3.Or(*bad))
+        r = _check_solver(z3, sp, dummy_mod, engine)
+        ok = r == "unsat"
+        out["asserts"][p.name] = {"ok": ok, "code": p.code, "result": r}
+        if not ok:
+            out["ok"] = False
+    return out

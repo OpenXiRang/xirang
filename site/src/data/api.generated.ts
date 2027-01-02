@@ -841,14 +841,14 @@ export default [
     "pkg": "xirang"
   },
   {
-    "doc": "检查工作区契约与可选原生 TickIR 形式化定理。",
+    "doc": "检查工作区契约与可选原生 AssemblyIR x TickIR 形式化定理。",
     "kind": "function",
     "module": "xirang.cli",
     "name": "cmd_check",
     "pkg": "xirang"
   },
   {
-    "doc": "Run native TickIR formal compiler theorems, optional RTL lift, and Lean 4 emit.",
+    "doc": "Run native AssemblyIR x TickIR theorems, RTL lift/equiv, SMT/k-ind, and Lean 4 emit.",
     "kind": "function",
     "module": "xirang.cli",
     "name": "cmd_prove",
@@ -1408,6 +1408,13 @@ export default [
     "pkg": "xirang"
   },
   {
+    "doc": "Multi-clock asynchronous interleaving transition system (XR-CDC-FORMAL).",
+    "kind": "class",
+    "module": "xirang.core.tick",
+    "name": "AsyncTickMachine",
+    "pkg": "xirang"
+  },
+  {
     "doc": "严格相等：True 不等于 1，False 不等于 0。",
     "kind": "function",
     "module": "xirang.core.when",
@@ -1702,6 +1709,55 @@ export default [
     "pkg": "xirang"
   },
   {
+    "doc": "XR-SCHED-FORMAL: universal handshake stability + sched.sigma relational non-interference.",
+    "kind": "function",
+    "module": "xirang.formal.contracts",
+    "name": "verify_pkg_sched_formal",
+    "pkg": "xirang"
+  },
+  {
+    "doc": "XR-CDC-FORMAL: binary->Gray theorem, AsyncTickMachine interleaving, and crossing audit.",
+    "kind": "function",
+    "module": "xirang.formal.contracts",
+    "name": "verify_pkg_cdc_formal",
+    "pkg": "xirang"
+  },
+  {
+    "doc": "XR-PWR-FORMAL: clamp-before-off sequencing + UndefIn X-isolation dominance over PowerDomainIR.",
+    "kind": "function",
+    "module": "xirang.formal.contracts",
+    "name": "verify_pkg_pwr_formal",
+    "pkg": "xirang"
+  },
+  {
+    "doc": "XR-REG-FORMAL: per-register & per-field ShouMu safe-W1C RMW + hw_set bisimulation over regmap.yaml.",
+    "kind": "function",
+    "module": "xirang.formal.contracts",
+    "name": "verify_pkg_reg_formal",
+    "pkg": "xirang"
+  },
+  {
+    "doc": "XR-ABI-FORMAL: ZeroWait/Elastic/Credit ChanABI laws + XR-DIP-001 narrow-waist purity.",
+    "kind": "function",
+    "module": "xirang.formal.contracts",
+    "name": "verify_pkg_abi_formal",
+    "pkg": "xirang"
+  },
+  {
+    "doc": "Run all 5 universal compiler theorems plus AssemblyIR x TickIR proofs across a workspace.",
+    "kind": "function",
+    "module": "xirang.formal.contracts",
+    "name": "verify_workspace_formal",
+    "pkg": "xirang"
+  },
+  {
+    "doc": "Emit canonical synthesizable Verilog-2005 from a TickModule (XR-FORMAL-003).",
+    "kind": "function",
+    "module": "xirang.formal.equiv",
+    "name": "emit_verilog_from_tickir",
+    "pkg": "xirang"
+  },
+  {
     "doc": "Run Yosys `equiv_make` + `equiv_induct` miter between gold and gate netlists.",
     "kind": "function",
     "module": "xirang.formal.equiv",
@@ -1713,6 +1769,13 @@ export default [
     "kind": "function",
     "module": "xirang.formal.equiv",
     "name": "check_equiv_z3",
+    "pkg": "xirang"
+  },
+  {
+    "doc": "Lift RTL -> TickIR -> canonical Verilog and prove RTL == TickIR via Z3 + Yosys equiv_induct.",
+    "kind": "function",
+    "module": "xirang.formal.equiv",
+    "name": "verify_tickir_roundtrip_equiv",
     "pkg": "xirang"
   },
   {
@@ -1818,6 +1881,13 @@ export default [
     "kind": "function",
     "module": "xirang.formal.smt",
     "name": "run_mutation_kill",
+    "pkg": "xirang"
+  },
+  {
+    "doc": "Prove cross-domain safety under arbitrary asynchronous multi-clock tick interleavings.",
+    "kind": "function",
+    "module": "xirang.formal.smt",
+    "name": "check_async_interleaving_z3",
     "pkg": "xirang"
   },
   {

@@ -312,6 +312,17 @@ def cmd_lint(args) -> int:
         problems.append("装配没有 xirang.lock——跑一次 xirang lock 把解析结果钉住")
     elif top.ip.get("deps"):
         notes.append("叶子 IP 不带锁，由使用它的装配去钉")
+    if getattr(args, "formal", False):
+        from xirang.formal import verify_workspace_formal
+
+        fres = verify_workspace_formal(top.root)
+        if not fres["ok"]:
+            problems.append(f"XR-FORMAL: 原生形式化契约校验失败 ({fres})")
+        else:
+            notes.append(
+                f"formal PASS (theorems=5, pkgs={fres['packages_checked']}, "
+                f"regs={fres['registers_proved']}, fields={fres['fields_proved']})"
+            )
     if not problems:
         print("干净" + ("；" + "，".join(notes) if notes else ""))
         return 0
@@ -562,6 +573,37 @@ def cmd_export(args) -> int:
     if not args.top:
         raise Bad("XR-EXP-005 要导哪个包？给个名字，或者用 --list 看有哪些目标")
     res, pkgs = _resolve(args)
+    if (args.format or "").strip().lower() == "lean4" and args.out and not str(args.out).endswith(".lean"):
+        from xirang.core.tick import Expr, Property, Signal, TickModule
+        from xirang.formal import emit_lean4_bundle, lift_verilog_to_tickir
+
+        pkg = pkgs[res.top]
+        out_dir = pathlib.Path(args.out) if args.out else pathlib.Path(f"{res.top}_lean4")
+        rtl_candidates = sorted((pkg.root / "rtl").glob("*.sv")) + sorted((pkg.root / "rtl").glob("*.v"))
+        if rtl_candidates:
+            mod = lift_verilog_to_tickir(rtl_candidates[0])
+        else:
+            mod = TickModule(
+                name=res.top.replace("-", "_"),
+                inputs=[Signal("en", 1, "input"), Signal("rdy", 1, "input")],
+                outputs=[Signal("vld", 1, "output")],
+                states=[Signal("q", 1, "state", init=1)],
+                next_state={
+                    "q": Expr.ite(
+                        Expr.binary("and", Expr.var("q", 1), Expr.unary("lnot", Expr.var("rdy", 1), 1), 1),
+                        Expr.const(1, 1),
+                        Expr.var("en", 1),
+                    )
+                },
+                output_exprs={"vld": Expr.var("q", 1)},
+                properties=[
+                    Property("backpressure", Expr.binary("eq", Expr.var("rdy", 1), Expr.const(0, 1), 1), kind="assume"),
+                    Property("vld_holds", Expr.var("q", 1), kind="assert", code="XR-SCHED-FORMAL"),
+                ],
+            )
+        bundle = emit_lean4_bundle(mod, out_dir)
+        print(out_dir)
+        return 0 if bundle.files else 1
     t = pick(args.format)
     ws = wsman.find(find.roots(args.path))
     hooks_enabled = not getattr(args, "no_hooks", False)
@@ -1286,43 +1328,50 @@ def cmd_padring(args) -> int:
     return 0
 
 def cmd_check(args) -> int:
-    """检查工作区契约与可选原生 TickIR 形式化定理。"""
+    """检查工作区契约与可选原生 AssemblyIR x TickIR 形式化定理。"""
     rc = 0
-    if "cmd_lint" in globals():
+    target_dir = pathlib.Path(getattr(args, "dir", ".")).resolve()
+    if not getattr(args, "formal", False) and hasattr(args, "top") and "cmd_lint" in globals():
         rc = int(globals()["cmd_lint"](args) or 0)
     if getattr(args, "formal", False):
-        from xirang.formal import verify_all_compiler_theorems
+        from xirang.formal import verify_workspace_formal
 
-        res = verify_all_compiler_theorems()
-        print(f"ran check --formal: {'PASS' if res['ok'] else 'FAIL'} (theorems={len(res['theorems'])})")
+        res = verify_workspace_formal(target_dir)
+        print(
+            f"ran check --formal: {'PASS' if res['ok'] else 'FAIL'} "
+            f"(theorems={len(res['theorems'])}, pkgs={res['packages_checked']}, "
+            f"regs={res['registers_proved']}, fields={res['fields_proved']})"
+        )
         if not res["ok"]:
             rc = 1
     return rc
 
 
 def cmd_prove(args) -> int:
-    """Run native TickIR formal compiler theorems, optional RTL lift, and Lean 4 emit."""
+    """Run native AssemblyIR x TickIR theorems, RTL lift/equiv, SMT/k-ind, and Lean 4 emit."""
     import json as _json
     from xirang.core.tick import Expr, Property, Signal, TickModule
     from xirang.formal import (
         check_non_vacuity,
+        check_properties_kinduct,
         check_properties_z3,
         emit_lean4_bundle,
         lift_verilog_to_tickir,
         run_mutation_kill,
         verify_all_compiler_theorems,
+        verify_tickir_roundtrip_equiv,
+        verify_workspace_formal,
     )
 
     report: dict[str, object] = {}
-    th = verify_all_compiler_theorems()
-    report["theorems"] = th
-    ok = bool(th.get("ok"))
-
-    if getattr(args, "rtl", None):
-        mod = lift_verilog_to_tickir(pathlib.Path(args.rtl), top=getattr(args, "top", None))
+    rtl_arg = getattr(args, "rtl", None)
+    if rtl_arg:
+        rtl_path = pathlib.Path(rtl_arg)
+        mod = lift_verilog_to_tickir(rtl_path, top=getattr(args, "top", None))
         report["tickir_digest"] = mod.digest()
         report["undef_inputs"] = len(mod.undef_inputs)
     else:
+        rtl_path = None
         mod = TickModule(
             name="xr_handshake_smoke",
             inputs=[Signal("en", 1, "input"), Signal("rdy", 1, "input")],
@@ -1342,11 +1391,26 @@ def cmd_prove(args) -> int:
                 Property("vld_seen", Expr.var("q", 1), kind="cover", code="XR-FORMAL-004"),
             ],
         )
-        eng = getattr(args, "engine", "auto")
-        k_ind = int(getattr(args, "k_induct", 0) or 0)
+
+    th = verify_all_compiler_theorems(mod)
+    report["theorems"] = th
+    ok = bool(th.get("ok"))
+
+    if rtl_path is not None and getattr(args, "equiv", False):
+        eq_res = verify_tickir_roundtrip_equiv(rtl_path, top=getattr(args, "top", None))
+        report["roundtrip_equiv"] = eq_res
+        ok = ok and bool(eq_res.get("ok"))
+
+    if getattr(args, "pkg", None):
+        wf = verify_workspace_formal(pathlib.Path(args.pkg), rtl_path=rtl_path, top=getattr(args, "top", None))
+        report["workspace_formal"] = wf
+        ok = ok and bool(wf.get("ok"))
+
+    eng = getattr(args, "engine", "auto")
+    k_ind = int(getattr(args, "k_induct", 0) or 0)
+    if mod.properties:
         bmc = check_properties_z3(mod, depth=3, engine=eng)
         if k_ind > 0:
-            from xirang.formal import check_properties_kinduct
             ki = check_properties_kinduct(mod, k=k_ind, engine=eng)
             report["kinduct"] = ki
             ok = ok and bool(ki.get("ok"))
@@ -1380,7 +1444,7 @@ def main(argv=None) -> int:
     try:
         _ver = _pkg_version("xirang")
     except PackageNotFoundError:
-        _ver = "0.6.0"
+        _ver = "0.7.4"
     ap = argparse.ArgumentParser(prog=pathlib.Path(sys.argv[0]).name or "xirang",
                                  description="XiRang / 息壤")
     ap.add_argument("-V", "--version", action="version", version=f"%(prog)s {_ver}")
@@ -1674,6 +1738,8 @@ def main(argv=None) -> int:
     pv_p.add_argument("--emit-lean", default=None, help="导出 Lean 4 Lake 工程目录")
     pv_p.add_argument("--build-lean", action="store_true", help="导出后执行 lake build 生成 oxr_leansim")
     pv_p.add_argument("--engine", default="auto", choices=("auto", "bitwuzla", "z3"), help="SMT 求解后端")
+    pv_p.add_argument("--pkg", default=None, help="耦合校验 AssemblyIR 契约的包或工作区目录")
+    pv_p.add_argument("--equiv", action="store_true", help="对 --rtl 执行 TickIR -> Verilog 双向等价自证 (XR-FORMAL-003)")
     pv_p.add_argument("--k-induct", type=int, default=0, help="无界 k-归纳深度 (0 表示仅 BMC)")
     pv_p.add_argument("--json", action="store_true", help="输出 JSON 报告")
     pv_p.set_defaults(fn=cmd_prove)

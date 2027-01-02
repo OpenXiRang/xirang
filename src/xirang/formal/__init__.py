@@ -1,8 +1,22 @@
-"""Native formal verification engine for OpenXiRang TickIR."""
-from .equiv import check_equiv_z3, run_yosys_equiv
+"""Native formal verification engine for OpenXiRang AssemblyIR x TickIR."""
+from .contracts import (
+    verify_pkg_abi_formal,
+    verify_pkg_cdc_formal,
+    verify_pkg_pwr_formal,
+    verify_pkg_reg_formal,
+    verify_pkg_sched_formal,
+    verify_workspace_formal,
+)
+from .equiv import (
+    check_equiv_z3,
+    emit_verilog_from_tickir,
+    run_yosys_equiv,
+    verify_tickir_roundtrip_equiv,
+)
 from .lean4 import LeanBundle, emit_lean4_bundle, emit_lean4_module
 from .lift import find_yosys, lift_rtlil_json, lift_verilog_to_tickir
 from .smt import (
+    check_async_interleaving_z3,
     check_non_vacuity,
     check_properties_kinduct,
     check_properties_z3,
@@ -20,12 +34,14 @@ from .theorems import (
 
 __all__ = [
     "LeanBundle",
+    "check_async_interleaving_z3",
     "check_equiv_z3",
     "check_non_vacuity",
     "check_properties_kinduct",
     "check_properties_z3",
     "emit_lean4_bundle",
     "emit_lean4_module",
+    "emit_verilog_from_tickir",
     "find_bitwuzla",
     "find_yosys",
     "lift_rtlil_json",
@@ -35,7 +51,14 @@ __all__ = [
     "verify_abi_formal",
     "verify_all_compiler_theorems",
     "verify_cdc_formal",
+    "verify_pkg_abi_formal",
+    "verify_pkg_cdc_formal",
+    "verify_pkg_pwr_formal",
+    "verify_pkg_reg_formal",
+    "verify_pkg_sched_formal",
     "verify_pwr_formal",
     "verify_reg_formal",
     "verify_sched_formal",
+    "verify_tickir_roundtrip_equiv",
+    "verify_workspace_formal",
 ]

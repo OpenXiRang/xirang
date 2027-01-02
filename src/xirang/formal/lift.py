@@ -227,7 +227,8 @@ def lift_rtlil_json(rtlil: dict[str, Any], top: str | None = None) -> TickModule
         q_bits = conns.get("Q") or []
         width = max(1, len(q_bits))
         user_net = bits_to_user_net.get(tuple(q_bits))
-        st_name = f"st_{_sanitize_ident(user_net if user_net is not None else cell_name)}"
+        raw_st = _sanitize_ident(user_net if user_net is not None else cell_name)
+        st_name = raw_st if raw_st.startswith("st_") else f"st_{raw_st}"
         if st_name in seen_names:
             st_name = f"{st_name}_{idx_c}"
         seen_names.add(st_name)

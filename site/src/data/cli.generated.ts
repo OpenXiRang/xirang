@@ -495,6 +495,14 @@ export default [
         "help": "SMT 求解后端"
       },
       {
+        "flags": "--pkg",
+        "help": "耦合校验 AssemblyIR 契约的包或工作区目录"
+      },
+      {
+        "flags": "--equiv",
+        "help": "对 --rtl 执行 TickIR -> Verilog 双向等价自证 (XR-FORMAL-003)"
+      },
+      {
         "flags": "--k-induct",
         "help": "无界 k-归纳深度 (0 表示仅 BMC)"
       },
